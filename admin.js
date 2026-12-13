@@ -10,6 +10,14 @@ const headers = {
 let uploadMode = "new";
 let seriesListData = [];
 let allVideosCache = [];
+let pendingUpdateSeriesName = null;
+
+// Hidden file input for "Update IMG" button on each series card
+const quickThumbInput = document.createElement("input");
+quickThumbInput.type = "file";
+quickThumbInput.accept = "image/*";
+quickThumbInput.className = "hidden";
+document.body.appendChild(quickThumbInput);
 
 function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -63,6 +71,22 @@ function setMode(mode) {
 document.getElementById("modeNewBtn").addEventListener("click", () => setMode("new"));
 document.getElementById("modeExistingBtn").addEventListener("click", () => setMode("existing"));
 
+async function uploadFileToImgBB(file) {
+    const form = new FormData();
+    form.append("image", file);
+
+    const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, {
+        method: "POST",
+        body: form
+    });
+
+    const data = await response.json();
+    if (!response.ok || !data.success || !data.data?.url) {
+        throw new Error("ImgBB upload failed");
+    }
+    return data.data.url;
+}
+
 async function uploadThumbnail() {
     const file = document.getElementById("imageUpload").files[0];
     if (!file) return;
@@ -73,20 +97,8 @@ async function uploadThumbnail() {
     result.textContent = "Uploading thumbnail...";
 
     try {
-        const form = new FormData();
-        form.append("image", file);
-
-        const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, {
-            method: "POST",
-            body: form
-        });
-
-        const data = await response.json();
-        if (!response.ok || !data.success) {
-            throw new Error("ImgBB upload failed");
-        }
-
-        document.getElementById("thumb").value = data.data.url;
+        const url = await uploadFileToImgBB(file);
+        document.getElementById("thumb").value = url;
         result.textContent = "✔ Thumbnail uploaded!";
     } catch (error) {
         result.classList.remove("text-accent");
@@ -97,6 +109,51 @@ async function uploadThumbnail() {
 }
 
 document.getElementById("imageUpload").addEventListener("change", uploadThumbnail);
+
+async function updateSeriesThumbnailInDB(seriesName, newThumbUrl) {
+    const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/videos?series_title=eq.${encodeURIComponent(seriesName)}`,
+        {
+            method: "PATCH",
+            headers: {
+                ...headers,
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal"
+            },
+            body: JSON.stringify({ thumbnail: newThumbUrl })
+        }
+    );
+
+    if (!res.ok) {
+        throw new Error(await res.text());
+    }
+}
+
+quickThumbInput.addEventListener("change", async () => {
+    const file = quickThumbInput.files[0];
+    const seriesName = pendingUpdateSeriesName;
+    quickThumbInput.value = "";
+    pendingUpdateSeriesName = null;
+
+    if (!file || !seriesName) return;
+
+    const status = document.getElementById("status");
+    try {
+        if (status) status.innerText = `Uploading new thumbnail for "${seriesName}"...`;
+        const uploadedUrl = await uploadFileToImgBB(file);
+
+        if (status) status.innerText = `Updating thumbnail in database for "${seriesName}"...`;
+        await updateSeriesThumbnailInDB(seriesName, uploadedUrl);
+
+        if (status) status.innerText = `✔ Thumbnail updated for "${seriesName}"!`;
+        alert(`Thumbnail updated for "${seriesName}"!`);
+        await Promise.all([loadList(), loadSeriesDropdown()]);
+    } catch (err) {
+        console.error(err);
+        if (status) status.innerText = "❌ Thumbnail update failed";
+        alert("Thumbnail Update Error: " + err.message);
+    }
+});
 
 function convertDropboxURL(url) {
     try {
@@ -409,13 +466,16 @@ function renderSeriesLibrary() {
                         </div>
                     </div>
 
-                    <!-- Right Column: 3 Polished Action Buttons -->
+                    <!-- Right Column: Action Buttons -->
                     <div class="flex flex-col justify-center gap-2 shrink-0 w-[124px] sm:w-[134px]">
                         <button type="button" data-action="toggle" data-idx="${idx}" class="w-full border border-white/10 bg-panel hover:bg-[#1d2538] text-slate-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center shadow-sm">
                             Episodes
                         </button>
                         <button type="button" data-action="quick-add" data-series="${escapeHTML(name)}" class="w-full border border-primary/50 bg-primary/20 hover:bg-primary/35 text-indigo-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center shadow-[0_4px_14px_rgba(99,91,255,0.2)]">
                             + Add Episodes
+                        </button>
+                        <button type="button" data-action="update-img" data-series="${escapeHTML(name)}" class="w-full border border-white/10 bg-panel hover:bg-[#1d2538] text-slate-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center shadow-sm">
+                            Update IMG
                         </button>
                         <a href="delete.html?series=${encodeURIComponent(name)}" class="w-full no-underline border border-white/10 bg-panel hover:bg-red-500/15 hover:border-red-500/35 text-slate-200 hover:text-red-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition text-center shadow-sm">
                             Manage / Delete
@@ -425,13 +485,10 @@ function renderSeriesLibrary() {
                 <div id="ep-box-${idx}" class="hidden px-4 pb-4 pt-2 border-t border-white/10 bg-bg/55">${epRows}</div>
             </div>
         `;
-    }).join("");
+     }).join("");
 }
 
-
-
-
-// Event Delegation for Library Buttons (Safe with special characters/quotes in series names)
+// Event Delegation for Library Buttons
 document.getElementById("list").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
@@ -442,6 +499,9 @@ document.getElementById("list").addEventListener("click", (e) => {
         if (el) el.classList.toggle("hidden");
     } else if (action === "quick-add") {
         quickSelectSeries(btn.dataset.series);
+    } else if (action === "update-img") {
+        pendingUpdateSeriesName = btn.dataset.series;
+        quickThumbInput.click();
     }
 });
 
