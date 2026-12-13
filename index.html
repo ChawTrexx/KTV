@@ -2,31 +2,28 @@
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
-
-    
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Teen18 Studio — Series &amp; Episode Upload</title>
+    <title>Admin Studio — Series &amp; Episode Upload</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-
     <!-- PWA Meta Tags -->
-<meta name="application-name" content="Admin">
-<meta name="apple-mobile-web-app-title" content="Admin">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="theme-color" content="#1e90ff">
-<meta name="description" content="🌟 Premium Adult Videos Site 🌟">
+    <meta name="application-name" content="Admin">
+    <meta name="apple-mobile-web-app-title" content="Admin">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="theme-color" content="#1e90ff">
+    <meta name="description" content="Series & Episode Upload Manager">
 
-<!-- PWA Manifest -->
-<link rel="manifest" href="manifest.json">
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
 
-<!-- App Icons -->
-<link rel="icon" type="image/png" sizes="192x192" href="protection.png">
-<link rel="icon" type="image/png" sizes="512x512" href="Protection.png">
-<link rel="apple-touch-icon" href="protection.png">
+    <!-- App Icons -->
+    <link rel="icon" type="image/png" sizes="192x192" href="protection.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="Protection.png">
+    <link rel="apple-touch-icon" href="protection.png">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -56,31 +53,28 @@
 
     <!-- HEADER -->
     <header class="max-w-[760px] mx-auto mb-6 bg-panel/85 backdrop-blur-xl border border-white/10 rounded-2xl px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
-    <div class="flex items-center justify-between gap-3.5 w-full">
-        <div class="flex items-center gap-3.5 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-indigo-500 to-purple-600 flex items-center justify-center font-extrabold text-[17px] text-white shadow-[0_0_20px_rgba(99,91,255,0.4)] shrink-0">
-                As
+        <div class="flex items-center justify-between gap-3.5 w-full">
+            <div class="flex items-center gap-3.5 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-indigo-500 to-purple-600 flex items-center justify-center font-extrabold text-[17px] text-white shadow-[0_0_20px_rgba(99,91,255,0.4)] shrink-0">
+                    As
+                </div>
+                <div class="min-w-0">
+                    <h1 class="m-0 text-[18px] font-bold tracking-tight text-white truncate">Admin Studio</h1>
+                    <small class="block text-slate-400 text-xs font-medium truncate">Series &amp; Episode Upload Manager</small>
+                </div>
             </div>
-            <div class="min-w-0">
-                <h1 class="m-0 text-[18px] font-bold tracking-tight text-white truncate">Admin Studio</h1>
-                <small class="block text-slate-400 text-xs font-medium truncate">Series &amp; Episode Upload Manager</small>
-            </div>
+
+            <a href="delete.html" class="no-underline bg-panel2 hover:bg-red-500/15 border border-red-500/30 hover:border-red-500/50 text-red-300 px-3.5 py-2 rounded-xl text-[13px] font-semibold transition flex items-center gap-1.5 shrink-0">
+                <span>🗑</span>
+                <span>Delete Manager</span>
+            </a>
         </div>
-
-        <a href="delete.html" class="no-underline bg-panel2 hover:bg-red-500/15 border border-red-500/30 hover:border-red-500/50 text-red-300 px-3.5 py-2 rounded-xl text-[13px] font-semibold transition flex items-center gap-1.5 shrink-0">
-            <span>🗑</span>
-            <span>Delete Manager</span>
-        </a>
-    </div>
-</header>
-
-
-
+    </header>
 
     <main class="max-w-[760px] mx-auto space-y-6">
         <!-- UPLOAD PANEL -->
         <section class="bg-panel/95 backdrop-blur-md border border-white/10 rounded-[20px] p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
-            
+
             <!-- MODE SWITCHER TABS -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-bg/90 p-1.5 rounded-xl border border-white/10 mb-5">
                 <button type="button" id="modeNewBtn" data-mode="new" class="border-0 bg-primary text-white shadow-[0_4px_16px_rgba(99,91,255,0.4)] py-2.5 px-3.5 rounded-[10px] text-[13px] font-bold cursor-pointer transition-all duration-200">
@@ -150,29 +144,28 @@
             </div>
 
             <!-- SUBMIT BUTTON -->
-            <button id="upload" class="w-full py-3.5 px-5 border-0 rounded-xl bg-gradient-to-r from-primary via-indigo-500 to-purple-600 text-white text-sm font-bold tracking-wide cursor-pointer shadow-[0_8px_25px_rgba(99,91,255,0.35)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-55 disabled:cursor-not-allowed transition-all duration-200">
+            <button type="button" id="upload" class="w-full py-3.5 px-5 border-0 rounded-xl bg-gradient-to-r from-primary via-indigo-500 to-purple-600 text-white text-sm font-bold tracking-wide cursor-pointer shadow-[0_8px_25px_rgba(99,91,255,0.35)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-55 disabled:cursor-not-allowed transition-all duration-200">
                 UPLOAD ALL EPISODES
             </button>
             <div id="status" class="mt-3 text-center text-[13px] font-medium text-slate-400 min-h-[20px]"></div>
         </section>
 
         <!-- SERIES LIBRARY SECTION -->
-<section class="bg-panel/95 backdrop-blur-md border border-white/10 rounded-[20px] p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
-    <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
-        <h2 class="m-0 text-[18px] font-bold text-white flex items-center gap-2">
-            <span>📚</span>
-            <span>Series Library</span>
-        </h2>
-        <input type="text" id="filterInput" placeholder="Search series..." class="w-full sm:max-w-[260px] px-3.5 py-2.5 rounded-xl border border-white/10 bg-panel2 text-white text-[13px] placeholder:text-slate-500 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition">
-    </div>
-    <div id="list" class="space-y-3">
-        <p class="text-center text-slate-400 py-8 text-[13px]">Loading series...</p>
-    </div>
-</section>
-
+        <section class="bg-panel/95 backdrop-blur-md border border-white/10 rounded-[20px] p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
+            <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
+                <h2 class="m-0 text-[18px] font-bold text-white flex items-center gap-2">
+                    <span>📚</span>
+                    <span>Series Library</span>
+                </h2>
+                <input type="text" id="filterInput" placeholder="Search series..." class="w-full sm:max-w-[260px] px-3.5 py-2.5 rounded-xl border border-white/10 bg-panel2 text-white text-[13px] placeholder:text-slate-500 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition">
+            </div>
+            <div id="list" class="space-y-3">
+                <p class="text-center text-slate-400 py-8 text-[13px]">Loading series...</p>
+            </div>
+        </section>
     </main>
 
     <!-- EXTERNAL JAVASCRIPT -->
-    <script type="module" src="admin.js"></script>
+    <script src="admin.js"></script>
 </body>
 </html>
