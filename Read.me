@@ -1,0 +1,224 @@
+Step 1: Termux update karo
+Termux open karo aur ye command paste karo:
+pkg update && pkg upgrade -y
+Installation complete hone do.
+
+Step 2: Required packages install karo
+Termux mein ye command chalao:
+pkg install nodejs-lts git nano wget curl unzip -y
+Isse Node.js aur required tools install honge.
+
+Step 3: Phone storage permission do
+Termux mein ye command chalao:
+termux-setup-storage
+Permission popup aayega. Allow par click karna.
+Isse Termux ko phone ki internal storage access mil jayegi.
+
+Step 4: FileGarden project folder banao
+Termux mein ye command chalao:
+mkdir -p ~/myfilegarden ~/storage/shared/FileGarden
+Isse do folders banenge:
+myfilegarden — website aur server ka code.
+FileGarden — uploaded files phone ki internal storage mein save honge.
+
+Step 5: Node.js project initialize karo
+Ye command chalao:
+cd ~/myfilegarden && npm init -y
+Isse FileGarden ka package.json create hoga.
+
+Step 6: Express aur Multer install karo
+Ye command chalao:
+npm install express multer
+Express: Website server chalane ke liye.
+Multer: Files upload karne ke liye.
+
+Step 7: Cloudflare Tunnel install karo
+Termux mein ye command chalao:
+pkg install cloudflared -y
+
+Step 8: Website folder banao
+Ye command chalao:
+mkdir -p ~/myfilegarden/public
+Is folder mein hamari FileGarden website ki HTML, CSS aur JavaScript files rahengi.
+
+Step 9: Server file create karo
+Termux mein ye command chalao:
+cd ~/myfilegarden && nano server.js
+Nano editor open ho jayega.
+
+Ab server.js mein ye complete code paste karo:
+
+const express = require('express');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+
+const app = express();
+const PORT = 3000;
+
+const STORAGE = '/storage/emulated/0/FileGarden';
+
+const ADMIN_USER = process.env.ADMIN_USER;
+const ADMIN_PASS = process.env.ADMIN_PASS;
+
+if (!ADMIN_USER || !ADMIN_PASS) {
+    console.error('Admin credentials missing!');
+    process.exit(1);
+}
+
+if (!fs.existsSync(STORAGE)) {
+    fs.mkdirSync(STORAGE, { recursive: true });
+}
+
+app.use(express.json());
+
+function auth(req, res, next) {
+    const header = req.headers.authorization;
+
+    if (!header || !header.startsWith('Basic ')) {
+        res.setHeader('WWW-Authenticate', 'Basic realm="FileGarden"');
+        return res.status(401).send('Authentication required');
+    }
+
+    try {
+        const decoded = Buffer.from(header.split(' ')[1], 'base64').toString();
+        const separator = decoded.indexOf(':');
+
+        const user = decoded.slice(0, separator);
+        const pass = decoded.slice(separator + 1);
+
+        const a = Buffer.from(user);
+        const b = Buffer.from(ADMIN_USER);
+        const c = Buffer.from(pass);
+        const d = Buffer.from(ADMIN_PASS);
+
+        const valid =
+            a.length === b.length &&
+            c.length === d.length &&
+            crypto.timingSafeEqual(a, b) &&
+            crypto.timingSafeEqual(c, d);
+
+        if (valid) return next();
+    } catch (e) {}
+
+    res.setHeader('WWW-Authenticate', 'Basic realm="FileGarden"');
+    return res.status(401).send('Invalid login');
+}
+
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, STORAGE),
+    filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname).slice(0, 20);
+        cb(null, crypto.randomUUID() + ext);
+    }
+});
+
+const upload = multer({
+    storage,
+    limits: {
+        fileSize: 2 * 1024 * 1024 * 1024,
+        files: 5
+    }
+});
+
+// Public file viewing
+app.get('/v/:filename', (req, res) => {
+    const filename = path.basename(req.params.filename);
+
+    if (filename !== req.params.filename) {
+        return res.sendStatus(400);
+    }
+
+    const file = path.join(STORAGE, filename);
+
+    if (!fs.existsSync(file)) return res.sendStatus(404);
+
+    res.sendFile(file);
+});
+
+// Public file download
+app.get('/d/:filename', (req, res) => {
+    const filename = path.basename(req.params.filename);
+
+    if (filename !== req.params.filename) {
+        return res.sendStatus(400);
+    }
+
+    const file = path.join(STORAGE, filename);
+
+    if (!fs.existsSync(file)) return res.sendStatus(404);
+
+    res.download(file);
+});
+
+// Protected dashboard
+app.use(auth);
+app.use(express.static(path.join(__dirname, 'public')));
+
+// Upload files
+app.post('/upload', upload.array('files', 5), (req, res) => {
+    const files = req.files.map(file => ({
+        name: file.filename,
+        originalName: file.originalname,
+        size: file.size,
+        view: `/v/${file.filename}`,
+        download: `/d/${file.filename}`
+    }));
+
+    res.json({ success: true, files });
+});
+
+// File list
+app.get('/api/files', (req, res) => {
+    const files = fs.readdirSync(STORAGE).map(name => {
+        const file = path.join(STORAGE, name);
+        const stat = fs.statSync(file);
+
+        return {
+            name,
+            size: stat.size,
+            modified: stat.mtime
+        };
+    });
+
+    res.json(files);
+});
+
+// Delete file
+app.delete('/api/files/:filename', (req, res) => {
+    const filename = path.basename(req.params.filename);
+
+    if (filename !== req.params.filename) {
+        return res.sendStatus(400);
+    }
+
+    const file = path.join(STORAGE, filename);
+
+    if (!fs.existsSync(file)) return res.sendStatus(404);
+
+    fs.unlinkSync(file);
+    res.json({ success: true });
+});
+
+app.listen(PORT, '127.0.0.1', () => {
+    console.log(`FileGarden running on port ${PORT}`);
+});
+
+Ab save karo
+CTRL + O dabao.
+Enter dabao.
+CTRL + X dabao.
+
+Termux में यह command चलाओ:
+nano ~/.filegarden.env
+फिर इसमें लिखो (अपना password खुद डालना):
+export ADMIN_USER="admin"
+export ADMIN_PASS="YOUR_STRONG_PASSWORD"
+YOUR_STRONG_PASSWORD की जगह अपना password डालकर Ctrl + O → Enter → Ctrl + X दबाओ।
+
+अब server start करते हैं। यह command चलाओ:
+chmod 600 ~/.filegarden.env && source ~/.filegarden.env && cd ~/myfilegarden && node server.js
+अगर सब सही रहा तो ऐसा message आएगा:
+FileGarden running on port 3000
+
