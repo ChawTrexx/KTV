@@ -1,5 +1,6 @@
 /* ============================================================
    StreamHub Studio — Admin Dashboard + GIF Manager Logic
+   (Fixed: EP1 GIF safe, EP2+ static, no GIF spread)
    ============================================================ */
 
 const SUPABASE_URL = "https://lwrijyzrkrplpnyjoljh.supabase.co";
@@ -41,8 +42,40 @@ function formatCompact(n) {
     return String(n);
 }
 
+/* ---------- Improved GIF detection ---------- */
 function isGifUrl(url) {
-    return /\.gif($|\?|#)/i.test(String(url || ""));
+    const s = String(url || "").toLowerCase();
+    if (/\.gif($|\?|#)/.test(s)) return true;
+    if (/[?&](format|type|ext)=gif(&|$)/.test(s)) return true;
+    if (s.includes("giphy.com") || s.includes("tenor.com")) return true;
+    return false;
+}
+
+function isFileGif(file) {
+    if (!file) return false;
+    return file.type === "image/gif" || /\.gif$/i.test(file.name || "");
+}
+
+/* localStorage markers to survive non-.gif GIF URLs */
+function setSeriesGifMarker(seriesName, isGif) {
+    try {
+        const key = `animehub_is_gif_${seriesName}`;
+        if (isGif) localStorage.setItem(key, "1");
+        else localStorage.removeItem(key);
+    } catch {}
+}
+
+function hasSeriesGifMarker(seriesName) {
+    try {
+        return localStorage.getItem(`animehub_is_gif_${seriesName}`) === "1";
+    } catch {
+        return false;
+    }
+}
+
+function isSeriesEp1Gif(seriesName, ep1) {
+    if (ep1 && isGifUrl(ep1.thumbnail)) return true;
+    return hasSeriesGifMarker(seriesName);
 }
 
 function debounce(fn, delay = 220) {
@@ -187,10 +220,21 @@ $("gifUrlInput").addEventListener("input", () => {
     uploadedGifUrlInForm = $("gifUrlInput").value.trim();
 });
 
-/* ---------- Quick Update Series Thumbnail (All Episodes Static) ---------- */
-async function updateSeriesThumbnailInDB(seriesName, newThumbUrl) {
+/* ============================================================
+   EPISODE HELPERS
+   ============================================================ */
+async function getSeriesEpisodes(seriesName) {
     const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/videos?series_title=eq.${encodeURIComponent(seriesName)}`,
+        `${SUPABASE_URL}/rest/v1/videos?series_title=eq.${encodeURIComponent(seriesName)}&select=id,episode_number,thumbnail,title&order=episode_number.asc`,
+        { headers }
+    );
+    if (!res.ok) throw new Error(await res.text());
+    return await res.json();
+}
+
+async function patchEpisodeThumbnail(episodeId, newThumbUrl) {
+    const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/videos?id=eq.${encodeURIComponent(episodeId)}`,
         {
             method: "PATCH",
             headers: {
@@ -204,17 +248,72 @@ async function updateSeriesThumbnailInDB(seriesName, newThumbUrl) {
     if (!res.ok) throw new Error(await res.text());
 }
 
+/* Static thumbnail finder (Ep 2 preferred, then any non-GIF) */
+async function getSeriesStaticThumbnail(seriesName) {
+    const eps = await getSeriesEpisodes(seriesName);
+    const ep2 = eps.find(e => Number(e.episode_number) === 2 && e.thumbnail && !isGifUrl(e.thumbnail));
+    if (ep2) return ep2.thumbnail;
+
+    const anyStatic = eps.find(e => e.thumbnail && !isGifUrl(e.thumbnail));
+    if (anyStatic) return anyStatic.thumbnail;
+
+    try {
+        const prev = localStorage.getItem(`animehub_prev_static_${seriesName}`);
+        if (prev) return prev;
+    } catch {}
+
+    return FALLBACK_THUMB;
+}
+
+/* ============================================================
+   UPDATE STATIC THUMBNAIL (SAFE — EP1 GIF preserved)
+   ============================================================ */
+async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
+    const eps = await getSeriesEpisodes(seriesName);
+    if (!eps.length) throw new Error("No episodes found for this series");
+
+    const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
+    const ep1IsGif = isSeriesEp1Gif(seriesName, ep1);
+
+    // Agar user ne GIF upload kiya "Update Static IMG" me, to sirf EP1 ko GIF banao
+    if (isGifUrl(newThumbUrl)) {
+        if (ep1.thumbnail && !isGifUrl(ep1.thumbnail)) {
+            try { localStorage.setItem(`animehub_prev_static_${seriesName}`, ep1.thumbnail); } catch {}
+        }
+        await patchEpisodeThumbnail(ep1.id, newThumbUrl);
+        setSeriesGifMarker(seriesName, true);
+        return;
+    }
+
+    // Static image: EP1 ko छोड़ो अगर wo GIF hai; baaki sabko update karo
+    const otherEps = eps.filter(ep => ep.id !== ep1.id);
+    if (otherEps.length) {
+        for (const ep of otherEps) {
+            await patchEpisodeThumbnail(ep.id, newThumbUrl);
+        }
+    }
+
+    // Agar EP1 static tha (ya koi GIF nahi), to EP1 bhi update karo
+    if (!ep1IsGif) {
+        await patchEpisodeThumbnail(ep1.id, newThumbUrl);
+    }
+
+    try { localStorage.setItem(`animehub_prev_static_${seriesName}`, newThumbUrl); } catch {}
+}
+
+/* ---------- Quick Update Series Static Thumbnail ---------- */
 quickThumbInput.addEventListener("change", async () => {
     const file = quickThumbInput.files[0];
     const seriesName = state.pendingThumbSeries;
     quickThumbInput.value = "";
     state.pendingThumbSeries = null;
     if (!file || !seriesName) return;
+
     try {
-        showToast(`Uploading new thumbnail for "${seriesName}"…`, "info");
+        showToast(`Uploading new static thumbnail for "${seriesName}"…`, "info");
         const url = await uploadFileToImgBB(file);
-        await updateSeriesThumbnailInDB(seriesName, url);
-        showToast(`✔ Thumbnail updated for "${seriesName}"`);
+        await updateSeriesStaticThumbnailInDB(seriesName, url);
+        showToast(`✔ Static thumbnail updated for "${seriesName}"`);
         await refreshAll();
     } catch (err) {
         console.error(err);
@@ -225,16 +324,6 @@ quickThumbInput.addEventListener("change", async () => {
 /* ============================================================
    GIF ADD / DELETE (ONLY EPISODE 1 THUMBNAIL)
    ============================================================ */
-
-async function getSeriesEpisodes(seriesName) {
-    const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/videos?series_title=eq.${encodeURIComponent(seriesName)}&select=id,episode_number,thumbnail,title&order=episode_number.asc`,
-        { headers }
-    );
-    if (!res.ok) throw new Error(await res.text());
-    return await res.json();
-}
-
 async function updateEpisode1Thumbnail(seriesName, newThumbUrl) {
     const eps = await getSeriesEpisodes(seriesName);
     if (!eps.length) throw new Error("No episodes found for this series");
@@ -243,23 +332,12 @@ async function updateEpisode1Thumbnail(seriesName, newThumbUrl) {
     const prevKey = `animehub_prev_static_${seriesName}`;
 
     // Save previous static thumbnail before replacing with GIF
-    if (newThumbUrl && isGifUrl(newThumbUrl) && ep1.thumbnail && !isGifUrl(ep1.thumbnail)) {
+    if (newThumbUrl && ep1.thumbnail && !isGifUrl(ep1.thumbnail) && !isSeriesEp1Gif(seriesName, ep1)) {
         try { localStorage.setItem(prevKey, ep1.thumbnail); } catch {}
     }
 
-    const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/videos?id=eq.${encodeURIComponent(ep1.id)}`,
-        {
-            method: "PATCH",
-            headers: {
-                ...headers,
-                "Content-Type": "application/json",
-                "Prefer": "return=minimal"
-            },
-            body: JSON.stringify({ thumbnail: newThumbUrl })
-        }
-    );
-    if (!res.ok) throw new Error(await res.text());
+    await patchEpisodeThumbnail(ep1.id, newThumbUrl);
+    setSeriesGifMarker(seriesName, true);
     return ep1.id;
 }
 
@@ -281,19 +359,8 @@ async function restoreEpisode1StaticThumbnail(seriesName) {
     // Fallback 2: placeholder
     if (!staticUrl) staticUrl = FALLBACK_THUMB;
 
-    const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/videos?id=eq.${encodeURIComponent(ep1.id)}`,
-        {
-            method: "PATCH",
-            headers: {
-                ...headers,
-                "Content-Type": "application/json",
-                "Prefer": "return:minimal"
-            },
-            body: JSON.stringify({ thumbnail: staticUrl })
-        }
-    );
-    if (!res.ok) throw new Error(await res.text());
+    await patchEpisodeThumbnail(ep1.id, staticUrl);
+    setSeriesGifMarker(seriesName, false);
     return staticUrl;
 }
 
@@ -642,6 +709,8 @@ async function uploadSeriesOrEpisodes() {
                 };
             });
 
+            if (gifUrl) setSeriesGifMarker(seriesName, true);
+
             status.textContent = `Uploading ${uploadData.length} episode${uploadData.length > 1 ? "s" : ""}…`;
             progressBar.style.width = "50%";
 
@@ -670,7 +739,10 @@ async function uploadSeriesOrEpisodes() {
             $("gifUploadResult").textContent = "";
             uploadedGifUrlInForm = "";
         } else {
+            // Existing series: har naye episode ko STATIC thumbnail do (Ep 1 GIF copy na ho)
+            const staticThumb = await getSeriesStaticThumbnail(seriesName);
             let added = 0;
+
             for (let i = 0; i < links.length; i++) {
                 status.textContent = `Adding episode ${i + 1} of ${links.length}…`;
                 const detected = detectType(links[i]);
@@ -683,7 +755,7 @@ async function uploadSeriesOrEpisodes() {
                         p_video_link: detected.url,
                         p_title: null,
                         p_episode_number: null,
-                        p_thumbnail: null,
+                        p_thumbnail: staticThumb,  // <-- IMPORTANT: static thumb, not null
                         p_type: detected.type
                     })
                 });
@@ -745,14 +817,28 @@ function buildGroupedSeries() {
         const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
         const totalViews = eps.reduce((s, e) => s + Number(e.views || 0), 0);
         const latest = Math.max(...eps.map(e => new Date(e.created_at || 0).getTime()));
+
+        const ep1IsGif = isSeriesEp1Gif(name, ep1);
+
+        // Series cover ke liye static thumbnail: Ep 2 pehle, phir koi non-GIF, phir prev static
+        let staticThumb =
+            eps.find(e => Number(e.episode_number) === 2 && e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail ||
+            eps.find(e => e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail ||
+            "";
+
+        if (!staticThumb) {
+            try { staticThumb = localStorage.getItem(`animehub_prev_static_${name}`) || ""; } catch {}
+        }
+        if (!staticThumb) staticThumb = ep1?.thumbnail || "";
+
         return {
             name,
             episodes: eps,
             ep1,
             totalViews,
             latest,
-            ep1IsGif: ep1 ? isGifUrl(ep1.thumbnail) : false,
-            thumbnail: eps.find(e => e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail || ep1?.thumbnail || ""
+            ep1IsGif,
+            thumbnail: staticThumb
         };
     });
 }
@@ -770,7 +856,6 @@ function renderDashboard() {
     $("statViews").textContent = formatCompact(totalViews);
     $("statGifSeries").textContent = `GIF Hero Active: ${gifCount} series`;
 
-    // Top Series List
     const top = [...seriesList].sort((a, b) => b.totalViews - a.totalViews).slice(0, 5);
     $("topSeriesList").innerHTML = top.length
         ? top.map((s, i) => `
@@ -784,14 +869,7 @@ function renderDashboard() {
         `).join("")
         : `<p class="text-xs text-slate-400 text-center py-6">No series yet</p>`;
 
-    // Wave Chart SVG
     renderWaveChart(top);
-
-    // Progress Bars: Category Breakdown
-    const allText = seriesList.map(s => s.name.toLowerCase()).join(" ");
-    const engCount = /eng(lish)?\s*dub/.test(allText) ? 1 : 0;
-    const hindiCount = /hindi\s*dub/.test(allText) ? 1 : 0;
-    const dramaCount = /drama/.test(allText) ? 1 : 0;
 
     const bars = [
         { label: "GIF Hero Series", val: gifCount, max: totalSeries, color: "#557199" },
@@ -813,7 +891,6 @@ function renderDashboard() {
         `;
     }).join("");
 
-    // Progress Bars: Episode Format
     const videoEp = state.videos.filter(v => (v.type || "video") !== "iframe").length;
     const iframeEp = totalEpisodes - videoEp;
     const formatBars = [
@@ -835,7 +912,6 @@ function renderDashboard() {
         `;
     }).join("");
 
-    // Donut Chart
     const gifPct = totalSeries ? Math.round((gifCount / totalSeries) * 100) : 0;
     $("gifDonutPct").textContent = `${gifPct}%`;
     const circumference = 2 * Math.PI * 46;
@@ -847,7 +923,6 @@ function renderWaveChart(topSeries) {
     const g = $("wavePaths");
     if (!g) return;
 
-    // Build 3 wave paths from series view values (fallback nice peaks)
     const vals = topSeries.length
         ? topSeries.map(s => Math.max(10, s.totalViews))
         : [120, 80, 180, 90, 150, 200, 110, 170, 130, 190];
