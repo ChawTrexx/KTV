@@ -1,15 +1,16 @@
 /* ============================================================
    StreamHub Studio — Admin Dashboard + GIF Manager Logic
-   (ImgBB Upload Fixed: Multi-Key + Retry + Base64 Fallback)
+   (Final Fixed: ImgBB Multi-Key + Timeout + Base64 Fallback)
    ============================================================ */
 
 const SUPABASE_URL = "https://lwrijyzrkrplpnyjoljh.supabase.co";
 const API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3cmlqeXpya3JwbHBueWpvbGpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4OTk0NTcsImV4cCI6MjExMjQ3NTQ1N30.NQWq1QrPaE99snPB-miIDw3yAnti6XR_NKEzN-jdLdI";
 
-// Yahan apni ImgBB keys daalo (agar ek fail/limit ho to dusri try hogi)
+// Aapki teeno ImgBB keys (ek fail/limit ho to dusri auto try hogi)
 const IMGBB_KEYS = [
     "e37762b462bc1ef325ec7f214d6f85d7",
-    // "YOUR_NEW_IMGBB_KEY_HERE" // <-- Agar purani key limit ho gayi ho to nayi key yahan add karo
+    "36ca9bb8bdac834d4f2467ea83f62ace",
+    "f14602dbe21b1520a0452aaad3b8b160"
 ];
 
 const FALLBACK_THUMB = "https://placehold.co/600x400/141923/f4b41a?text=Anime+Hub";
@@ -48,7 +49,7 @@ function formatCompact(n) {
     return String(n);
 }
 
-/* ---------- Improved GIF detection ---------- */
+/* ---------- GIF detection ---------- */
 function isGifUrl(url) {
     const s = String(url || "").toLowerCase();
     if (/\.gif($|\?|#)/.test(s)) return true;
@@ -57,12 +58,6 @@ function isGifUrl(url) {
     return false;
 }
 
-function isFileGif(file) {
-    if (!file) return false;
-    return file.type === "image/gif" || /\.gif$/i.test(file.name || "");
-}
-
-/* localStorage markers to survive non-.gif GIF URLs */
 function setSeriesGifMarker(seriesName, isGif) {
     try {
         const key = `animehub_is_gif_${seriesName}`;
@@ -109,7 +104,7 @@ function showToast(message, type = "success") {
     toastTimer = setTimeout(() => {
         el.classList.remove("opacity-100", "translate-y-0");
         el.classList.add("opacity-0", "translate-y-4");
-    }, 3200);
+    }, 3500);
 }
 
 /* ---------- Tabs ---------- */
@@ -130,7 +125,7 @@ document.querySelectorAll(".nav-tab").forEach(btn => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
 
-/* ---------- Hidden file inputs ---------- */
+/* ---------- Hidden file input for Quick Update IMG ---------- */
 const quickThumbInput = document.createElement("input");
 quickThumbInput.type = "file";
 quickThumbInput.accept = "image/*";
@@ -138,7 +133,7 @@ quickThumbInput.className = "hidden";
 document.body.appendChild(quickThumbInput);
 
 /* ============================================================
-   ROBUST IMGBB UPLOAD (Multi-Key + Retry + Base64 Fallback)
+   ROBUST IMGBB UPLOAD (Multi-Key + Timeout + Base64 Fallback)
    ============================================================ */
 function fileToBase64(file) {
     return new Promise((resolve, reject) => {
@@ -147,21 +142,37 @@ function fileToBase64(file) {
             const result = String(reader.result || "");
             resolve(result.includes(",") ? result.split(",")[1] : result);
         };
-        reader.onerror = () => reject(new Error("Failed to read file"));
+        reader.onerror = () => reject(new Error("File read failed"));
         reader.readAsDataURL(file);
     });
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 25000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+        if (err.name === "AbortError") throw new Error("Upload timeout (network slow)");
+        throw err;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function uploadWithFormData(file, key) {
     const form = new FormData();
+    const cleanName = (file.name || "image").replace(/\.[^/.]+$/, "");
     form.append("image", file);
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, {
+    form.append("name", cleanName);
+
+    const res = await fetchWithTimeout(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, {
         method: "POST",
         body: form
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success || !data.data?.url) {
-        throw new Error(data?.error?.message || `ImgBB error (HTTP ${res.status})`);
+        throw new Error(data?.error?.message || `ImgBB HTTP ${res.status}`);
     }
     return data.data.url;
 }
@@ -172,14 +183,14 @@ async function uploadWithBase64(file, key) {
     body.append("image", base64);
     if (file.name) body.append("name", file.name.replace(/\.[^/.]+$/, ""));
 
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, {
+    const res = await fetchWithTimeout(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(key)}`, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString()
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success || !data.data?.url) {
-        throw new Error(data?.error?.message || `ImgBB base64 error (HTTP ${res.status})`);
+        throw new Error(data?.error?.message || `ImgBB Base64 HTTP ${res.status}`);
     }
     return data.data.url;
 }
@@ -188,27 +199,37 @@ async function uploadFileToImgBB(file) {
     if (!file) throw new Error("No file selected");
     if (!IMGBB_KEYS.length) throw new Error("ImgBB API key missing");
 
+    // File size check (ImgBB limit 32MB)
+    if (file.size > 32 * 1024 * 1024) {
+        throw new Error("File 32MB se badi hai, chhoti image/GIF select karo");
+    }
+
+    // Unsupported phone formats (HEIC)
+    if (file.type && /heic|heif/i.test(file.type)) {
+        throw new Error("HEIC photo support nahi hai — JPG/PNG/GIF select karo");
+    }
+
     let lastErr = null;
 
     for (const key of IMGBB_KEYS) {
-        // Try 1: FormData upload (fastest)
+        // Try 1: FormData
         try {
             return await uploadWithFormData(file, key);
         } catch (err) {
             lastErr = err;
-            console.warn("ImgBB FormData failed, trying Base64 fallback...", err);
+            console.warn("ImgBB FormData failed:", err.message);
         }
 
-        // Try 2: Base64 upload fallback
+        // Try 2: Base64 fallback
         try {
             return await uploadWithBase64(file, key);
         } catch (err) {
             lastErr = err;
-            console.warn("ImgBB Base64 failed for this key:", err);
+            console.warn("ImgBB Base64 failed:", err.message);
         }
     }
 
-    throw new Error("ImgBB upload failed: " + (lastErr?.message || "Unknown error"));
+    throw new Error(lastErr?.message || "ImgBB upload failed");
 }
 
 /* ---------- Mode Switch ---------- */
@@ -313,7 +334,6 @@ async function patchEpisodeThumbnail(episodeId, newThumbUrl) {
     if (!res.ok) throw new Error(await res.text());
 }
 
-/* Static thumbnail finder (Ep 2 preferred, then any non-GIF) */
 async function getSeriesStaticThumbnail(seriesName) {
     const eps = await getSeriesEpisodes(seriesName);
     const ep2 = eps.find(e => Number(e.episode_number) === 2 && e.thumbnail && !isGifUrl(e.thumbnail));
@@ -340,7 +360,6 @@ async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
     const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
     const ep1IsGif = isSeriesEp1Gif(seriesName, ep1);
 
-    // Agar user ne GIF upload kiya "Update Static IMG" me, to sirf EP1 ko GIF banao
     if (isGifUrl(newThumbUrl)) {
         if (ep1.thumbnail && !isGifUrl(ep1.thumbnail)) {
             try { localStorage.setItem(`animehub_prev_static_${seriesName}`, ep1.thumbnail); } catch {}
@@ -350,7 +369,6 @@ async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
         return;
     }
 
-    // Static image: EP1 ko छोड़ो अगर wo GIF hai; baaki sabko update karo
     const otherEps = eps.filter(ep => ep.id !== ep1.id);
     if (otherEps.length) {
         for (const ep of otherEps) {
@@ -358,7 +376,6 @@ async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
         }
     }
 
-    // Agar EP1 static tha (ya koi GIF nahi), to EP1 bhi update karo
     if (!ep1IsGif) {
         await patchEpisodeThumbnail(ep1.id, newThumbUrl);
     }
@@ -396,7 +413,6 @@ async function updateEpisode1Thumbnail(seriesName, newThumbUrl) {
     const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
     const prevKey = `animehub_prev_static_${seriesName}`;
 
-    // Save previous static thumbnail before replacing with GIF
     if (newThumbUrl && ep1.thumbnail && !isGifUrl(ep1.thumbnail) && !isSeriesEp1Gif(seriesName, ep1)) {
         try { localStorage.setItem(prevKey, ep1.thumbnail); } catch {}
     }
@@ -416,12 +432,10 @@ async function restoreEpisode1StaticThumbnail(seriesName) {
 
     try { staticUrl = localStorage.getItem(prevKey) || ""; } catch {}
 
-    // Fallback 1: Episode 2 / next episode static thumbnail
     if (!staticUrl) {
         const other = eps.find(e => e.id !== ep1.id && e.thumbnail && !isGifUrl(e.thumbnail));
         if (other) staticUrl = other.thumbnail;
     }
-    // Fallback 2: placeholder
     if (!staticUrl) staticUrl = FALLBACK_THUMB;
 
     await patchEpisodeThumbnail(ep1.id, staticUrl);
@@ -430,11 +444,8 @@ async function restoreEpisode1StaticThumbnail(seriesName) {
 }
 
 /* ---------- GIF Modal ---------- */
-let gifModalMode = "add"; // "add" | "delete"
-
 function openGifModal(seriesName) {
     state.pendingGifSeries = seriesName;
-    gifModalMode = "add";
     $("gifModalTitle").textContent = "Add GIF to Episode 1";
     $("gifModalSeries").textContent = `Series: ${seriesName}`;
     $("gifFileInput").value = "";
@@ -508,7 +519,7 @@ $("gifModalConfirm").onclick = async () => {
     }
 };
 
-/* ---------- Delete GIF (Restore Static Thumb on EP 1) ---------- */
+/* ---------- Delete GIF ---------- */
 async function handleDeleteGif(seriesName) {
     if (!seriesName) return;
     try {
@@ -766,7 +777,6 @@ async function uploadSeriesOrEpisodes() {
                     title: `${seriesName} EP ${ep}`,
                     series_title: seriesName,
                     episode_number: ep,
-                    // Only Episode 1 gets GIF if provided; others get static thumb
                     thumbnail: (isEpisodeOne && gifUrl) ? gifUrl : validated.thumb,
                     video_link: detected.url,
                     type: detected.type,
@@ -804,7 +814,6 @@ async function uploadSeriesOrEpisodes() {
             $("gifUploadResult").textContent = "";
             uploadedGifUrlInForm = "";
         } else {
-            // Existing series: har naye episode ko STATIC thumbnail do (Ep 1 GIF copy na ho)
             const staticThumb = await getSeriesStaticThumbnail(seriesName);
             let added = 0;
 
@@ -820,7 +829,7 @@ async function uploadSeriesOrEpisodes() {
                         p_video_link: detected.url,
                         p_title: null,
                         p_episode_number: null,
-                        p_thumbnail: staticThumb,  // <-- IMPORTANT: static thumb, not null
+                        p_thumbnail: staticThumb,
                         p_type: detected.type
                     })
                 });
@@ -885,7 +894,6 @@ function buildGroupedSeries() {
 
         const ep1IsGif = isSeriesEp1Gif(name, ep1);
 
-        // Series cover ke liye static thumbnail: Ep 2 pehle, phir koi non-GIF, phir prev static
         let staticThumb =
             eps.find(e => Number(e.episode_number) === 2 && e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail ||
             eps.find(e => e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail ||
@@ -908,7 +916,7 @@ function buildGroupedSeries() {
     });
 }
 
-/* ---------- Dashboard Render (Photo Layout) ---------- */
+/* ---------- Dashboard Render ---------- */
 function renderDashboard() {
     const seriesList = state.groupedSeries;
     const totalSeries = seriesList.length;
