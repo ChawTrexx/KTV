@@ -9,9 +9,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#1e90ff">
-  <link rel="icon" href="./img/LogoSM.png">
-    
+    <meta name="theme-color" content="#1e90ff">
+    <link rel="icon" href="./img/LogoSM.png">
+
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body {
@@ -25,10 +25,6 @@
         }
         .wave-line {
             stroke-linecap: round;
-        }
-        .donut-ring {
-            transform: rotate(-90deg);
-            transform-origin: 50% 50%;
         }
         ::-webkit-scrollbar {
             width: 6px;
@@ -45,14 +41,13 @@
 
 <div class="max-w-[1180px] mx-auto rounded-2xl overflow-hidden shadow-[0_24px_70px_rgba(15,30,55,0.35)] bg-[#e4e9f1] flex flex-col md:flex-row min-h-[760px]">
 
-    <!-- LEFT SIDEBAR (Photo style) -->
+    <!-- LEFT SIDEBAR -->
     <aside class="w-full md:w-[205px] bg-gradient-to-b from-[#557199] via-[#49648b] to-[#3e5679] text-white flex flex-col shrink-0">
         <div class="px-5 py-4 border-b border-white/15">
             <div class="text-[13px] font-extrabold tracking-[0.18em] uppercase text-white/95">StreamHub</div>
             <div class="text-[10px] text-white/65 tracking-wider uppercase mt-0.5">Admin Studio</div>
         </div>
 
-        <!-- Profile -->
         <div class="flex flex-col items-center py-5 border-b border-white/15">
             <div class="w-16 h-16 rounded-full bg-[#26364d] ring-4 ring-white/15 flex items-center justify-center mb-2 overflow-hidden">
                 <svg class="w-9 h-9 text-white/85" fill="currentColor" viewBox="0 0 24 24">
@@ -63,7 +58,6 @@
             <div class="text-[10px] text-white/65">Super Admin</div>
         </div>
 
-        <!-- Nav -->
         <nav class="flex-1 py-3 text-[12px] font-semibold">
             <button data-tab="dashboard" class="nav-tab w-full flex items-center justify-center flex-col gap-1 py-3 px-2 border-b border-white/10 hover:bg-white/10 transition cursor-pointer text-white bg-white/10">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V21H3z"/></svg>
@@ -76,10 +70,6 @@
             <button data-tab="library" class="nav-tab w-full flex items-center justify-center flex-col gap-1 py-3 px-2 border-b border-white/10 hover:bg-white/10 transition cursor-pointer text-white/85">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 <span>Series Library</span>
-            </button>
-            <button data-tab="gif" class="nav-tab w-full flex items-center justify-center flex-col gap-1 py-3 px-2 border-b border-white/10 hover:bg-white/10 transition cursor-pointer text-white/85">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M3 8h4m-4 8h4m6-12h8v16h-8z"/></svg>
-                <span>GIF Manager</span>
             </button>
             <button data-tab="delete" class="nav-tab w-full flex items-center justify-center flex-col gap-1 py-3 px-2 border-b border-white/10 hover:bg-white/10 transition cursor-pointer text-white/85">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.9 12.1A2 2 0 0116.1 21H7.9a2 2 0 01-2-1.9L5 7m5 4v6m4-6v6M9 7V4h6v3"/></svg>
@@ -99,7 +89,6 @@
     <!-- MAIN CONTENT -->
     <main class="flex-1 min-w-0 flex flex-col">
 
-        <!-- TOP BAR -->
         <header class="bg-[#f3f6fb] border-b border-slate-300/60 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
             <div class="relative flex-1 min-w-[180px] max-w-[360px]">
                 <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -120,18 +109,16 @@
             </div>
         </header>
 
-        <!-- VIEWS WRAPPER -->
         <div class="p-4 sm:p-6 flex-1 space-y-5">
 
-            <!-- ================= DASHBOARD VIEW (Photo Layout) ================= -->
+            <!-- DASHBOARD VIEW -->
             <section id="view-dashboard" class="dash-view space-y-5">
 
-                <!-- 3 Color KPI Cards -->
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="rounded-xl p-4 text-white shadow-lg bg-gradient-to-br from-[#6ee0cd] to-[#4ecdc4]">
                         <div class="text-[10px] font-bold tracking-[0.14em] uppercase opacity-85">Total Series</div>
                         <div id="statSeries" class="text-2xl sm:text-[26px] font-extrabold mt-2 tabular-nums">0</div>
-                        <div id="statGifSeries" class="text-[10.5px] opacity-90 mt-1">GIF Hero Active: 0 series</div>
+                        <div class="text-[10.5px] opacity-90 mt-1">All uploaded series</div>
                     </div>
 
                     <div class="rounded-xl p-4 text-white shadow-lg bg-gradient-to-br from-[#9db1e6] to-[#7d94d4]">
@@ -147,9 +134,7 @@
                     </div>
                 </div>
 
-                <!-- Middle Row: Top Series (Purple Header) + Wave Chart -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                    <!-- Top Series List -->
                     <div class="lg:col-span-4 dash-card overflow-hidden flex flex-col">
                         <div class="bg-gradient-to-r from-[#bf74e4] to-[#a658d3] px-4 py-2.5 text-white">
                             <div class="text-[10px] font-bold uppercase tracking-[0.16em]">Top Series</div>
@@ -160,7 +145,6 @@
                         </div>
                     </div>
 
-                    <!-- Wave Area Chart -->
                     <div class="lg:col-span-8 dash-card p-4 flex flex-col">
                         <div class="flex items-center justify-between mb-2">
                             <div>
@@ -195,45 +179,20 @@
                     </div>
                 </div>
 
-                <!-- Bottom Row: Progress bars + Progress bars + Donut -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <!-- Category / Dub Progress -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div class="dash-card p-4">
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-3 text-center">Category Breakdown</div>
-                        <div id="dubBars" class="space-y-3">
-                            <!-- JS fill -->
-                        </div>
+                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-3 text-center">Overview Breakdown</div>
+                        <div id="dubBars" class="space-y-3"></div>
                     </div>
 
-                    <!-- Format / Hero Progress -->
                     <div class="dash-card p-4">
                         <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-3 text-center">Episode Format</div>
-                        <div id="formatBars" class="space-y-3">
-                            <!-- JS fill -->
-                        </div>
-                    </div>
-
-                    <!-- Donut Chart -->
-                    <div class="dash-card p-4 flex flex-col items-center justify-center">
-                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mb-2">GIF Hero Usage</div>
-                        <div class="relative w-[130px] h-[130px] flex items-center justify-center">
-                            <svg viewBox="0 0 120 120" class="w-full h-full">
-                                <circle cx="60" cy="60" r="46" fill="none" stroke="#e2e8f0" stroke-width="14"/>
-                                <circle id="gifDonutRing" class="donut-ring" cx="60" cy="60" r="46" fill="none"
-                                        stroke="#f97316" stroke-width="14" stroke-linecap="round"
-                                        stroke-dasharray="289" stroke-dashoffset="35"/>
-                            </svg>
-                            <div class="absolute inset-0 flex flex-col items-center justify-center">
-                                <span id="gifDonutPct" class="text-xl font-extrabold text-slate-700">0%</span>
-                                <span class="text-[9px] text-slate-400 font-semibold uppercase">Ep1 GIF</span>
-                            </div>
-                        </div>
-                        <p class="text-[10.5px] text-slate-500 mt-2 text-center">Only Episode 1 thumbnail changes for Hero banner.</p>
+                        <div id="formatBars" class="space-y-3"></div>
                     </div>
                 </div>
             </section>
 
-            <!-- ================= UPLOAD STUDIO VIEW ================= -->
+            <!-- UPLOAD STUDIO VIEW -->
             <section id="view-upload" class="dash-view hidden">
                 <div class="dash-card p-5 sm:p-6">
                     <div class="flex items-center justify-between gap-2 mb-4 flex-wrap">
@@ -243,7 +202,6 @@
                         </div>
                     </div>
 
-                    <!-- Mode Switcher -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200 mb-5">
                         <button type="button" id="modeNewBtn" class="border-0 bg-[#557199] text-white shadow py-2.5 px-3.5 rounded-lg text-[12.5px] font-bold cursor-pointer transition-all">
                             ➕ Create / Direct Series Upload
@@ -253,7 +211,6 @@
                         </button>
                     </div>
 
-                    <!-- New Series Fields -->
                     <div id="newSeriesFields" class="mb-4">
                         <label for="series" class="flex justify-between items-center text-[12.5px] font-semibold text-slate-700 mb-1.5">
                             <span>Series Name</span>
@@ -263,7 +220,6 @@
                                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm placeholder:text-slate-400 outline-none focus:border-[#557199] focus:ring-2 focus:ring-[#557199]/20 transition">
                     </div>
 
-                    <!-- Existing Series Dropdown -->
                     <div id="existingSeriesFields" class="mb-4 hidden">
                         <label for="existingSeriesSelect" class="flex justify-between items-center text-[12.5px] font-semibold text-slate-700 mb-1.5">
                             <span>Select Existing Series</span>
@@ -283,9 +239,9 @@
                         </div>
                     </div>
 
-                    <!-- Thumbnail Section -->
-                    <div id="thumbnailSection" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <!-- Thumbnail Section (Only Static Thumbnail) -->
+                    <div id="thumbnailSection" class="mb-4">
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 max-w-xl">
                             <label for="imageUpload" class="flex justify-between items-center text-[12.5px] font-semibold text-slate-700 mb-2">
                                 <span>Upload Static Thumbnail</span>
                                 <span class="text-[10.5px] font-medium text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">All Episodes</span>
@@ -298,25 +254,8 @@
                             <input id="thumb" placeholder="https://i.ibb.co/..."
                                    class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs placeholder:text-slate-400 outline-none focus:border-[#557199]">
                         </div>
-
-                        <!-- OPTIONAL EPISODE 1 GIF -->
-                        <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
-                            <label for="gifUpload" class="flex justify-between items-center text-[12.5px] font-semibold text-amber-900 mb-2">
-                                <span>Episode 1 Hero GIF (Optional)</span>
-                                <span class="text-[10px] font-bold text-amber-800 bg-amber-200/70 px-2 py-0.5 rounded">Only EP 1</span>
-                            </label>
-                            <input type="file" id="gifUpload" accept="image/gif,image/*"
-                                   class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-slate-600 text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-amber-200 file:text-amber-900 file:text-xs file:font-semibold hover:file:bg-amber-300 cursor-pointer">
-                            <div id="gifUploadResult" class="text-[11px] mt-1.5 min-h-[16px] text-amber-700 font-medium"></div>
-
-                            <label for="gifUrlInput" class="block text-[11.5px] font-semibold text-amber-800 mt-2 mb-1">Or GIF URL (Optional)</label>
-                            <input id="gifUrlInput" placeholder="https://.../hero.gif"
-                                   class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-slate-800 text-xs placeholder:text-slate-400 outline-none focus:border-amber-500">
-                            <p class="text-[10px] text-amber-700/80 mt-1.5">Agar GIF add karenge to sirf Episode 1 ka thumbnail GIF hoga, baaki episodes static thumbnail hi rahenge. Khali chhodenge to sab normal rahega.</p>
-                        </div>
                     </div>
 
-                    <!-- Video Links -->
                     <div class="mb-5">
                         <label for="videos" class="flex justify-between items-center text-[12.5px] font-semibold text-slate-700 mb-1.5">
                             <span>Video Links</span>
@@ -340,13 +279,13 @@
                 </div>
             </section>
 
-            <!-- ================= SERIES LIBRARY VIEW ================= -->
+            <!-- SERIES LIBRARY VIEW -->
             <section id="view-library" class="dash-view hidden">
                 <div class="dash-card p-5 sm:p-6">
                     <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
                         <div>
                             <h2 class="text-[16px] font-extrabold text-slate-800">📚 Series Library</h2>
-                            <p class="text-[11.5px] text-slate-500">Manage episodes, thumbnails, and Episode 1 Hero GIF</p>
+                            <p class="text-[11.5px] text-slate-500">Manage episodes and static thumbnails</p>
                         </div>
                         <div class="flex items-center gap-2 w-full sm:w-auto">
                             <input type="text" id="filterInput" placeholder="Search series or episode…"
@@ -365,22 +304,7 @@
                 </div>
             </section>
 
-            <!-- ================= GIF MANAGER VIEW ================= -->
-            <section id="view-gif" class="dash-view hidden">
-                <div class="dash-card p-5 sm:p-6">
-                    <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
-                        <div>
-                            <h2 class="text-[16px] font-extrabold text-slate-800">🎞️ GIF Manager (Episode 1 Hero Only)</h2>
-                            <p class="text-[11.5px] text-slate-500">Add ya Delete GIF karo — sirf Episode 1 ka thumbnail change hoga, baaki episodes same rahenge.</p>
-                        </div>
-                    </div>
-                    <div id="gifManagerList" class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <p class="text-center text-slate-400 py-8 text-[13px] col-span-2">Loading...</p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ================= QUICK DELETE VIEW ================= -->
+            <!-- QUICK DELETE VIEW -->
             <section id="view-delete" class="dash-view hidden">
                 <div class="dash-card p-5 sm:p-6">
                     <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
@@ -400,50 +324,6 @@
 
         </div>
     </main>
-</div>
-
-<!-- ================= GIF MODAL ================= -->
-<div id="gifModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
-    <div class="w-full max-w-md bg-white rounded-2xl p-5 shadow-2xl border border-slate-200">
-        <div class="flex items-start justify-between gap-3 mb-3">
-            <div>
-                <h3 id="gifModalTitle" class="text-[15px] font-extrabold text-slate-800">Add GIF to Episode 1</h3>
-                <p id="gifModalSeries" class="text-[11.5px] text-slate-500 mt-0.5"></p>
-            </div>
-            <button type="button" id="gifModalClose" class="text-slate-400 hover:text-slate-700 text-lg leading-none cursor-pointer">✕</button>
-        </div>
-
-        <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[11px] text-amber-800 mb-3">
-            ⚠️ Sirf <b>Episode 1</b> ka thumbnail change hoga (Hero Banner ke liye). Baaki episodes ke thumbnails same rahenge.
-        </div>
-
-        <div class="space-y-3">
-            <div>
-                <label class="block text-[11.5px] font-semibold text-slate-700 mb-1">Upload GIF File</label>
-                <input type="file" id="gifFileInput" accept="image/gif,image/*"
-                       class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-[#557199]/15 file:text-[#557199] file:text-xs file:font-semibold cursor-pointer">
-            </div>
-            <div class="text-center text-[10.5px] font-bold text-slate-400">— OR —</div>
-            <div>
-                <label class="block text-[11.5px] font-semibold text-slate-700 mb-1">Paste GIF URL</label>
-                <input type="url" id="gifUrlInputModal" placeholder="https://example.com/animation.gif"
-                       class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs outline-none focus:border-[#557199]">
-            </div>
-            <div id="gifModalPreviewWrap" class="hidden">
-                <img id="gifModalPreviewImg" src="" alt="Preview" class="w-full h-32 object-cover rounded-xl border border-slate-200 bg-black">
-            </div>
-            <div id="gifModalStatus" class="text-[11.5px] font-medium text-slate-600 min-h-[16px]"></div>
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 mt-5 pt-3 border-t border-slate-200">
-            <button type="button" id="gifModalCancel" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer">
-                Cancel
-            </button>
-            <button type="button" id="gifModalConfirm" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#557199] hover:bg-[#466087] cursor-pointer">
-                Apply GIF to EP 1
-            </button>
-        </div>
-    </div>
 </div>
 
 <!-- TOAST -->
