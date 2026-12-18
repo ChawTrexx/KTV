@@ -1,33 +1,27 @@
 /* ============================================================
-   StreamHub Studio — Admin Panel Logic
-   ------------------------------------------------------------
-   • Create new series or add episodes to existing series
-   • Library with search, sort, expandable episode list
-   • Update series thumbnail (quick upload)
-   • Copy episode link to clipboard
-   • Toast notifications + upload progress
+   StreamHub Studio — Admin Dashboard + GIF Manager Logic
    ============================================================ */
 
-/* ---------- Config ---------- */
 const SUPABASE_URL = "https://lwrijyzrkrplpnyjoljh.supabase.co";
 const API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3cmlqeXpya3JwbHBueWpvbGpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4OTk0NTcsImV4cCI6MjExMjQ3NTQ1N30.NQWq1QrPaE99snPB-miIDw3yAnti6XR_NKEzN-jdLdI";
 const IMGBB_KEY = "51003ac5ab998ab8cca3e10be95e90eb";
+const FALLBACK_THUMB = "https://placehold.co/600x400/141923/f4b41a?text=Anime+Hub";
 
 const headers = {
     "apikey": API_KEY,
     "Authorization": `Bearer ${API_KEY}`
 };
 
-/* ---------- State ---------- */
 const state = {
     mode: "new",
     seriesList: [],
     videos: [],
+    groupedSeries: [],
     pendingThumbSeries: null,
+    pendingGifSeries: null,
     busy: false
 };
 
-/* ---------- DOM helpers ---------- */
 const $ = (id) => document.getElementById(id);
 
 function escapeHTML(value) {
@@ -40,7 +34,18 @@ function formatNumber(n) {
     return Number(n || 0).toLocaleString();
 }
 
-function debounce(fn, delay = 250) {
+function formatCompact(n) {
+    n = Number(n || 0);
+    if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
+    if (n >= 1_000) return (n / 1_000).toFixed(1) + "K";
+    return String(n);
+}
+
+function isGifUrl(url) {
+    return /\.gif($|\?|#)/i.test(String(url || ""));
+}
+
+function debounce(fn, delay = 220) {
     let t;
     return (...args) => {
         clearTimeout(t);
@@ -54,15 +59,13 @@ function showToast(message, type = "success") {
     const el = $("toast");
     if (!el) return;
     el.textContent = message;
-    el.style.borderColor = {
-        success: "rgba(34,197,94,0.55)",
-        error: "rgba(239,68,68,0.55)",
-        info: "rgba(99,91,255,0.55)"
-    }[type] || "rgba(34,197,94,0.55)";
-
+    el.style.background = {
+        success: "#166534",
+        error: "#991b1b",
+        info: "#475569"
+    }[type] || "#166534";
     el.classList.remove("opacity-0", "translate-y-4");
     el.classList.add("opacity-100", "translate-y-0");
-
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
         el.classList.remove("opacity-100", "translate-y-0");
@@ -70,50 +73,30 @@ function showToast(message, type = "success") {
     }, 3200);
 }
 
-/* ---------- Hidden quick-thumbnail input ---------- */
+/* ---------- Tabs ---------- */
+function switchTab(tab) {
+    document.querySelectorAll(".dash-view").forEach(v => v.classList.add("hidden"));
+    const target = $(`view-${tab}`);
+    if (target) target.classList.remove("hidden");
+
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle("bg-white/10", active);
+        btn.classList.toggle("text-white", active);
+        btn.classList.toggle("text-white/85", !active);
+    });
+}
+
+document.querySelectorAll(".nav-tab").forEach(btn => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+/* ---------- Hidden file inputs ---------- */
 const quickThumbInput = document.createElement("input");
 quickThumbInput.type = "file";
 quickThumbInput.accept = "image/*";
 quickThumbInput.className = "hidden";
 document.body.appendChild(quickThumbInput);
-
-/* ---------- Mode switching ---------- */
-function setMode(mode) {
-    state.mode = mode;
-
-    const newBtn = $("modeNewBtn");
-    const existBtn = $("modeExistingBtn");
-    const thumbnailSection = $("thumbnailSection");
-    const uploadBtn = $("upload");
-    const newFields = $("newSeriesFields");
-    const existFields = $("existingSeriesFields");
-    const pill = $("seriesPreviewPill");
-
-    const active = ["bg-primary", "text-white", "shadow-[0_4px_16px_rgba(99,91,255,0.4)]"];
-    const inactive = ["bg-transparent", "text-slate-400", "hover:text-white"];
-
-    if (mode === "new") {
-        newBtn.classList.add(...active); newBtn.classList.remove(...inactive);
-        existBtn.classList.remove(...active); existBtn.classList.add(...inactive);
-        uploadBtn.textContent = "UPLOAD NEW SERIES";
-        newFields.classList.remove("hidden");
-        existFields.classList.add("hidden");
-        thumbnailSection.classList.remove("hidden");
-        pill.classList.add("hidden");
-        pill.classList.remove("flex");
-    } else {
-        existBtn.classList.add(...active); existBtn.classList.remove(...inactive);
-        newBtn.classList.remove(...active); newBtn.classList.add(...inactive);
-        uploadBtn.textContent = "ADD EPISODES TO SERIES";
-        newFields.classList.add("hidden");
-        existFields.classList.remove("hidden");
-        thumbnailSection.classList.add("hidden");
-        updateSeriesPreview();
-    }
-}
-
-$("modeNewBtn").addEventListener("click", () => setMode("new"));
-$("modeExistingBtn").addEventListener("click", () => setMode("existing"));
 
 /* ---------- ImgBB upload ---------- */
 async function uploadFileToImgBB(file) {
@@ -130,30 +113,81 @@ async function uploadFileToImgBB(file) {
     return data.data.url;
 }
 
-async function uploadThumbnail() {
-    const file = $("imageUpload").files[0];
-    if (!file) return;
+/* ---------- Mode Switch ---------- */
+function setMode(mode) {
+    state.mode = mode;
+    const newBtn = $("modeNewBtn");
+    const existBtn = $("modeExistingBtn");
+    const thumbnailSection = $("thumbnailSection");
+    const uploadBtn = $("upload");
+    const newFields = $("newSeriesFields");
+    const existFields = $("existingSeriesFields");
+    const pill = $("seriesPreviewPill");
 
-    const result = $("result");
-    result.classList.remove("text-red-400");
-    result.classList.add("text-accent");
-    result.textContent = "Uploading thumbnail...";
-
-    try {
-        const url = await uploadFileToImgBB(file);
-        $("thumb").value = url;
-        result.textContent = "✔ Thumbnail uploaded";
-    } catch (err) {
-        result.classList.remove("text-accent");
-        result.classList.add("text-red-400");
-        result.textContent = "❌ Thumbnail upload failed";
-        console.error(err);
+    if (mode === "new") {
+        newBtn.className = "border-0 bg-[#557199] text-white shadow py-2.5 px-3.5 rounded-lg text-[12.5px] font-bold cursor-pointer transition-all";
+        existBtn.className = "border-0 bg-transparent text-slate-500 hover:text-slate-800 py-2.5 px-3.5 rounded-lg text-[12.5px] font-bold cursor-pointer transition-all";
+        uploadBtn.textContent = "UPLOAD NEW SERIES";
+        newFields.classList.remove("hidden");
+        existFields.classList.add("hidden");
+        thumbnailSection.classList.remove("hidden");
+        pill.classList.add("hidden");
+        pill.classList.remove("flex");
+    } else {
+        existBtn.className = "border-0 bg-[#557199] text-white shadow py-2.5 px-3.5 rounded-lg text-[12.5px] font-bold cursor-pointer transition-all";
+        newBtn.className = "border-0 bg-transparent text-slate-500 hover:text-slate-800 py-2.5 px-3.5 rounded-lg text-[12.5px] font-bold cursor-pointer transition-all";
+        uploadBtn.textContent = "ADD EPISODES TO SERIES";
+        newFields.classList.add("hidden");
+        existFields.classList.remove("hidden");
+        thumbnailSection.classList.add("hidden");
+        updateSeriesPreview();
     }
 }
 
-$("imageUpload").addEventListener("change", uploadThumbnail);
+$("modeNewBtn").addEventListener("click", () => setMode("new"));
+$("modeExistingBtn").addEventListener("click", () => setMode("existing"));
 
-/* ---------- Update series thumbnail ---------- */
+/* ---------- Thumbnail Upload ---------- */
+$("imageUpload").addEventListener("change", async () => {
+    const file = $("imageUpload").files[0];
+    if (!file) return;
+    const result = $("result");
+    result.className = "text-[11px] mt-1.5 min-h-[16px] text-emerald-600 font-medium";
+    result.textContent = "Uploading thumbnail...";
+    try {
+        const url = await uploadFileToImgBB(file);
+        $("thumb").value = url;
+        result.textContent = "✔ Static thumbnail uploaded";
+    } catch (err) {
+        result.className = "text-[11px] mt-1.5 min-h-[16px] text-red-600 font-medium";
+        result.textContent = "❌ Upload failed";
+        console.error(err);
+    }
+});
+
+/* ---------- Optional GIF Upload (Upload Studio) ---------- */
+let uploadedGifUrlInForm = "";
+$("gifUpload").addEventListener("change", async () => {
+    const file = $("gifUpload").files[0];
+    const result = $("gifUploadResult");
+    if (!file) return;
+    result.textContent = "Uploading GIF...";
+    try {
+        const url = await uploadFileToImgBB(file);
+        uploadedGifUrlInForm = url;
+        $("gifUrlInput").value = url;
+        result.textContent = "✔ GIF uploaded (Ep 1 only)";
+    } catch (err) {
+        result.textContent = "❌ GIF upload failed";
+        console.error(err);
+    }
+});
+
+$("gifUrlInput").addEventListener("input", () => {
+    uploadedGifUrlInForm = $("gifUrlInput").value.trim();
+});
+
+/* ---------- Quick Update Series Thumbnail (All Episodes Static) ---------- */
 async function updateSeriesThumbnailInDB(seriesName, newThumbUrl) {
     const res = await fetch(
         `${SUPABASE_URL}/rest/v1/videos?series_title=eq.${encodeURIComponent(seriesName)}`,
@@ -175,25 +209,188 @@ quickThumbInput.addEventListener("change", async () => {
     const seriesName = state.pendingThumbSeries;
     quickThumbInput.value = "";
     state.pendingThumbSeries = null;
-
     if (!file || !seriesName) return;
-
     try {
         showToast(`Uploading new thumbnail for "${seriesName}"…`, "info");
         const url = await uploadFileToImgBB(file);
-
-        showToast(`Updating database…`, "info");
         await updateSeriesThumbnailInDB(seriesName, url);
-
         showToast(`✔ Thumbnail updated for "${seriesName}"`);
-        await Promise.all([loadLibrary(), loadSeriesDropdown()]);
+        await refreshAll();
     } catch (err) {
         console.error(err);
         showToast("Thumbnail update failed: " + err.message, "error");
     }
 });
 
-/* ---------- URL detection / conversion ---------- */
+/* ============================================================
+   GIF ADD / DELETE (ONLY EPISODE 1 THUMBNAIL)
+   ============================================================ */
+
+async function getSeriesEpisodes(seriesName) {
+    const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/videos?series_title=eq.${encodeURIComponent(seriesName)}&select=id,episode_number,thumbnail,title&order=episode_number.asc`,
+        { headers }
+    );
+    if (!res.ok) throw new Error(await res.text());
+    return await res.json();
+}
+
+async function updateEpisode1Thumbnail(seriesName, newThumbUrl) {
+    const eps = await getSeriesEpisodes(seriesName);
+    if (!eps.length) throw new Error("No episodes found for this series");
+
+    const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
+    const prevKey = `animehub_prev_static_${seriesName}`;
+
+    // Save previous static thumbnail before replacing with GIF
+    if (newThumbUrl && isGifUrl(newThumbUrl) && ep1.thumbnail && !isGifUrl(ep1.thumbnail)) {
+        try { localStorage.setItem(prevKey, ep1.thumbnail); } catch {}
+    }
+
+    const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/videos?id=eq.${encodeURIComponent(ep1.id)}`,
+        {
+            method: "PATCH",
+            headers: {
+                ...headers,
+                "Content-Type": "application/json",
+                "Prefer": "return=minimal"
+            },
+            body: JSON.stringify({ thumbnail: newThumbUrl })
+        }
+    );
+    if (!res.ok) throw new Error(await res.text());
+    return ep1.id;
+}
+
+async function restoreEpisode1StaticThumbnail(seriesName) {
+    const eps = await getSeriesEpisodes(seriesName);
+    if (!eps.length) throw new Error("No episodes found");
+
+    const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
+    const prevKey = `animehub_prev_static_${seriesName}`;
+    let staticUrl = "";
+
+    try { staticUrl = localStorage.getItem(prevKey) || ""; } catch {}
+
+    // Fallback 1: Episode 2 / next episode static thumbnail
+    if (!staticUrl) {
+        const other = eps.find(e => e.id !== ep1.id && e.thumbnail && !isGifUrl(e.thumbnail));
+        if (other) staticUrl = other.thumbnail;
+    }
+    // Fallback 2: placeholder
+    if (!staticUrl) staticUrl = FALLBACK_THUMB;
+
+    const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/videos?id=eq.${encodeURIComponent(ep1.id)}`,
+        {
+            method: "PATCH",
+            headers: {
+                ...headers,
+                "Content-Type": "application/json",
+                "Prefer": "return:minimal"
+            },
+            body: JSON.stringify({ thumbnail: staticUrl })
+        }
+    );
+    if (!res.ok) throw new Error(await res.text());
+    return staticUrl;
+}
+
+/* ---------- GIF Modal ---------- */
+let gifModalMode = "add"; // "add" | "delete"
+
+function openGifModal(seriesName) {
+    state.pendingGifSeries = seriesName;
+    gifModalMode = "add";
+    $("gifModalTitle").textContent = "Add GIF to Episode 1";
+    $("gifModalSeries").textContent = `Series: ${seriesName}`;
+    $("gifFileInput").value = "";
+    $("gifUrlInputModal").value = "";
+    $("gifModalStatus").textContent = "";
+    $("gifModalPreviewWrap").classList.add("hidden");
+    $("gifModalConfirm").textContent = "Apply GIF to EP 1";
+    $("gifModal").classList.remove("hidden");
+    $("gifModal").classList.add("flex");
+}
+
+function closeGifModal() {
+    $("gifModal").classList.add("hidden");
+    $("gifModal").classList.remove("flex");
+    state.pendingGifSeries = null;
+}
+
+$("gifModalClose").onclick = closeGifModal;
+$("gifModalCancel").onclick = closeGifModal;
+
+$("gifUrlInputModal").addEventListener("input", () => {
+    const val = $("gifUrlInputModal").value.trim();
+    if (val) {
+        $("gifModalPreviewImg").src = val;
+        $("gifModalPreviewWrap").classList.remove("hidden");
+    } else {
+        $("gifModalPreviewWrap").classList.add("hidden");
+    }
+});
+
+$("gifFileInput").addEventListener("change", () => {
+    const file = $("gifFileInput").files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    $("gifModalPreviewImg").src = url;
+    $("gifModalPreviewWrap").classList.remove("hidden");
+});
+
+$("gifModalConfirm").onclick = async () => {
+    const seriesName = state.pendingGifSeries;
+    if (!seriesName) return;
+
+    const file = $("gifFileInput").files[0];
+    let gifUrl = $("gifUrlInputModal").value.trim();
+
+    if (!file && !gifUrl) {
+        $("gifModalStatus").textContent = "❌ GIF file select karo ya GIF URL paste karo";
+        return;
+    }
+
+    $("gifModalConfirm").disabled = true;
+    $("gifModalStatus").textContent = "Applying...";
+
+    try {
+        if (file) {
+            $("gifModalStatus").textContent = "Uploading GIF...";
+            gifUrl = await uploadFileToImgBB(file);
+        }
+
+        await updateEpisode1Thumbnail(seriesName, gifUrl);
+        $("gifModalStatus").textContent = "✔ Done!";
+        showToast(`✔ GIF added to Episode 1 of "${seriesName}" (other episodes unchanged)`);
+        closeGifModal();
+        await refreshAll();
+    } catch (err) {
+        console.error(err);
+        $("gifModalStatus").textContent = "❌ Failed: " + err.message;
+        showToast("GIF add failed: " + err.message, "error");
+    } finally {
+        $("gifModalConfirm").disabled = false;
+    }
+};
+
+/* ---------- Delete GIF (Restore Static Thumb on EP 1) ---------- */
+async function handleDeleteGif(seriesName) {
+    if (!seriesName) return;
+    try {
+        showToast(`Removing GIF from Episode 1 of "${seriesName}"…`, "info");
+        await restoreEpisode1StaticThumbnail(seriesName);
+        showToast(`✔ GIF removed — Episode 1 restored to static thumbnail`);
+        await refreshAll();
+    } catch (err) {
+        console.error(err);
+        showToast("Delete GIF failed: " + err.message, "error");
+    }
+}
+
+/* ---------- URL Detection / Converters ---------- */
 function convertDropboxURL(url) {
     try {
         if (url.includes("dropbox.com")) {
@@ -229,21 +426,17 @@ function makeSafeIframe(url) {
 
 function detectType(input) {
     input = input.trim();
-
     if (input.startsWith("<iframe")) {
         const src = extractIframeSrc(input);
         if (!src) throw new Error("Invalid iframe");
         return { type: "iframe", url: makeSafeIframe(src) };
     }
-
     if (input.includes("terabox.com") || input.includes("1024terabox.com")) {
         return { type: "iframe", url: makeSafeIframe(convertTeraBoxURL(input)) };
     }
-
     if (input.includes("dropbox.com")) {
         return { type: "video", url: convertDropboxURL(input) };
     }
-
     const parsed = new URL(input);
     if (!["http:", "https:"].includes(parsed.protocol)) {
         throw new Error("Invalid video URL");
@@ -251,7 +444,7 @@ function detectType(input) {
     return { type: "video", url: input };
 }
 
-/* ---------- Series dropdown ---------- */
+/* ---------- Series Dropdown ---------- */
 async function loadSeriesDropdown() {
     const select = $("existingSeriesSelect");
     const pill = $("seriesPreviewPill");
@@ -283,7 +476,6 @@ async function loadSeriesDropdown() {
         if (current && state.seriesList.some(s => s.series_title === current)) {
             select.value = current;
         }
-
         if (state.mode === "existing") updateSeriesPreview();
     } catch (err) {
         console.error("Series dropdown error:", err);
@@ -295,42 +487,35 @@ function updateSeriesPreview() {
     const name = $("existingSeriesSelect").value;
     const pill = $("seriesPreviewPill");
     const found = state.seriesList.find(s => s.series_title === name);
-
     if (!found) {
         pill.classList.add("hidden");
         pill.classList.remove("flex");
         return;
     }
-
     const nextEp = Number(found.max_episode || found.episode_count || 0) + 1;
-    $("previewSeriesImg").src = found.thumbnail || "https://placehold.co/80x60/161c2b/94a3b8?text=No+Img";
+    $("previewSeriesImg").src = found.thumbnail || FALLBACK_THUMB;
     $("previewSeriesName").textContent = found.series_title;
-    $("previewSeriesStats").textContent =
-        `${found.episode_count} episodes • Next: EP ${nextEp}`;
-
+    $("previewSeriesStats").textContent = `${found.episode_count} episodes • Next: EP ${nextEp}`;
     pill.classList.remove("hidden");
     pill.classList.add("flex");
 }
 
 $("existingSeriesSelect").addEventListener("change", updateSeriesPreview);
 
-/* ---------- Live video link preview ---------- */
+/* ---------- Video Link Live Preview ---------- */
 function updateVideoLinkPreview() {
     const preview = $("videoPreview");
     if (!preview) return;
-
     const text = $("videos").value;
     const links = text.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
 
     if (!links.length) {
         preview.textContent = "";
-        preview.className = "mt-1.5 text-[11.5px] font-medium";
         return;
     }
 
     let valid = 0, invalid = 0;
     const types = { video: 0, iframe: 0 };
-
     links.forEach(link => {
         try {
             const d = detectType(link);
@@ -350,51 +535,44 @@ function updateVideoLinkPreview() {
     if (invalid) msg += ` • ${invalid} invalid`;
 
     preview.textContent = msg;
-    preview.className = `mt-1.5 text-[11.5px] font-medium ${invalid ? "text-amber-400" : "text-emerald-400"}`;
+    preview.className = `mt-1.5 text-[11px] font-medium ${invalid ? "text-amber-600" : "text-emerald-600"}`;
 }
 
 $("videos").addEventListener("input", updateVideoLinkPreview);
 
 /* ---------- Validation ---------- */
 function validateUploadInputs() {
-    document.querySelectorAll(".field-error").forEach(el => el.remove());
-
     const links = $("videos").value.split(/\r?\n/).map(v => v.trim()).filter(Boolean);
-
     if (!links.length) {
         showToast("Please paste at least one video link", "error");
         $("videos").focus();
         return null;
     }
 
-    // Validate each link
     const invalidLines = [];
     links.forEach((link, i) => {
         try { detectType(link); } catch { invalidLines.push(i + 1); }
     });
     if (invalidLines.length) {
-        showToast(
-            `Invalid link${invalidLines.length > 1 ? "s" : ""} on line${invalidLines.length > 1 ? "s" : ""}: ${invalidLines.join(", ")}`,
-            "error"
-        );
+        showToast(`Invalid link(s) on line: ${invalidLines.join(", ")}`, "error");
         return null;
     }
 
     if (state.mode === "new") {
         const seriesName = $("series").value.trim();
         const thumb = $("thumb").value.trim();
-
         if (!seriesName) {
             showToast("Please enter a series name", "error");
             $("series").focus();
             return null;
         }
         if (!thumb) {
-            showToast("Please add a thumbnail (upload or paste URL)", "error");
+            showToast("Please add a static thumbnail", "error");
             $("thumb").focus();
             return null;
         }
-        return { seriesName, thumb, links };
+        let gifUrl = ($("gifUrlInput").value || uploadedGifUrlInForm || "").trim();
+        return { seriesName, thumb, gifUrl, links };
     } else {
         const seriesName = $("existingSeriesSelect").value.trim();
         if (!seriesName) {
@@ -406,7 +584,7 @@ function validateUploadInputs() {
     }
 }
 
-/* ---------- Upload ---------- */
+/* ---------- Upload Episodes ---------- */
 $("upload").addEventListener("click", uploadSeriesOrEpisodes);
 
 async function uploadSeriesOrEpisodes() {
@@ -437,14 +615,27 @@ async function uploadSeriesOrEpisodes() {
             const existing = await check.json();
             const startEp = (existing[0]?.episode_number || 0) + 1;
 
+            let gifUrl = (validated.gifUrl || "").trim();
+            const gifFile = $("gifUpload").files[0];
+            if (!gifUrl && gifFile) {
+                status.textContent = "Uploading Episode 1 GIF…";
+                gifUrl = await uploadFileToImgBB(gifFile);
+            }
+
+            if (gifUrl && !isGifUrl(validated.thumb)) {
+                try { localStorage.setItem(`animehub_prev_static_${seriesName}`, validated.thumb); } catch {}
+            }
+
             const uploadData = links.map((link, i) => {
                 const detected = detectType(link);
                 const ep = startEp + i;
+                const isEpisodeOne = ep === 1;
                 return {
                     title: `${seriesName} EP ${ep}`,
                     series_title: seriesName,
                     episode_number: ep,
-                    thumbnail: validated.thumb,
+                    // Only Episode 1 gets GIF if provided; others get static thumb
+                    thumbnail: (isEpisodeOne && gifUrl) ? gifUrl : validated.thumb,
                     video_link: detected.url,
                     type: detected.type,
                     views: 0
@@ -468,13 +659,16 @@ async function uploadSeriesOrEpisodes() {
 
             progressBar.style.width = "100%";
             status.textContent = `✔ ${uploaded.length} episode${uploaded.length > 1 ? "s" : ""} uploaded`;
-            showToast(`Uploaded ${uploaded.length} episode${uploaded.length > 1 ? "s" : ""} to "${seriesName}"`);
+            showToast(`Uploaded ${uploaded.length} episode(s) to "${seriesName}"`);
 
-            // Reset new-series fields
             $("series").value = "";
             $("thumb").value = "";
             $("imageUpload").value = "";
             $("result").textContent = "";
+            $("gifUpload").value = "";
+            $("gifUrlInput").value = "";
+            $("gifUploadResult").textContent = "";
+            uploadedGifUrlInForm = "";
         } else {
             let added = 0;
             for (let i = 0; i < links.length; i++) {
@@ -497,13 +691,13 @@ async function uploadSeriesOrEpisodes() {
                 added++;
                 progressBar.style.width = `${Math.round(((i + 1) / links.length) * 100)}%`;
             }
-            status.textContent = `✔ ${added} episode${added > 1 ? "s" : ""} added to "${seriesName}"`;
-            showToast(`Added ${added} episode${added > 1 ? "s" : ""} to "${seriesName}"`);
+            status.textContent = `✔ ${added} episode(s) added to "${seriesName}"`;
+            showToast(`Added ${added} episode(s) to "${seriesName}"`);
         }
 
         $("videos").value = "";
         updateVideoLinkPreview();
-        await Promise.all([loadLibrary(), loadSeriesDropdown()]);
+        await refreshAll();
     } catch (err) {
         console.error(err);
         status.textContent = "❌ Upload failed";
@@ -518,24 +712,8 @@ async function uploadSeriesOrEpisodes() {
     }
 }
 
-/* ---------- Library loading ---------- */
+/* ---------- Load Data / Grouping ---------- */
 async function loadLibrary() {
-    const list = $("list");
-    list.innerHTML = `
-        <div class="space-y-3">
-            ${[1, 2, 3].map(() => `
-                <div class="animate-pulse bg-panel border border-white/10 rounded-2xl p-4">
-                    <div class="flex gap-4">
-                        <div class="w-28 h-20 rounded-xl bg-panel2"></div>
-                        <div class="flex-1 space-y-2">
-                            <div class="h-4 bg-panel2 rounded w-2/3"></div>
-                            <div class="h-3 bg-panel2 rounded w-1/2"></div>
-                        </div>
-                    </div>
-                </div>
-            `).join("")}
-        </div>`;
-
     try {
         const res = await fetch(
             `${SUPABASE_URL}/rest/v1/videos?select=id,title,series_title,episode_number,thumbnail,views,type,video_link,created_at&order=created_at.desc`,
@@ -543,34 +721,18 @@ async function loadLibrary() {
         );
         if (!res.ok) throw new Error(await res.text());
         state.videos = await res.json();
+        buildGroupedSeries();
+        renderDashboard();
         renderLibrary();
-        updateStatsBar();
+        renderGifManager();
+        renderQuickDelete();
     } catch (err) {
         console.error(err);
-        list.innerHTML = `<p class="text-center text-red-300 py-8 text-[13px]">Failed to load library.</p>`;
+        $("list").innerHTML = `<p class="text-center text-red-600 py-8 text-[13px]">Failed to load library.</p>`;
     }
 }
 
-function updateStatsBar() {
-    const seriesSet = new Set();
-    state.videos.forEach(v => {
-        const name = (v.series_title || v.title || "Untitled").trim();
-        seriesSet.add(name);
-    });
-    const totalViews = state.videos.reduce((s, v) => s + Number(v.views || 0), 0);
-
-    $("statSeries").textContent = formatNumber(seriesSet.size);
-    $("statEpisodes").textContent = formatNumber(state.videos.length);
-    $("statViews").textContent = formatNumber(totalViews);
-}
-
-/* ---------- Library rendering ---------- */
-function renderLibrary() {
-    const list = $("list");
-    const query = ($("filterInput").value || "").trim().toLowerCase();
-    const sortBy = $("sortSelect")?.value || "recent";
-
-    // Group by series
+function buildGroupedSeries() {
     const groups = {};
     state.videos.forEach(v => {
         const name = (v.series_title || v.title || "Untitled").trim();
@@ -578,15 +740,158 @@ function renderLibrary() {
         groups[name].push(v);
     });
 
-    let entries = Object.entries(groups).map(([name, eps]) => ({
-        name,
-        episodes: eps.sort((a, b) =>
-            Number(a.episode_number || 999999) - Number(b.episode_number || 999999)
-        ),
-        totalViews: eps.reduce((s, e) => s + Number(e.views || 0), 0),
-        thumbnail: eps.find(e => e.thumbnail)?.thumbnail || "",
-        latest: Math.max(...eps.map(e => new Date(e.created_at || 0).getTime()))
-    }));
+    state.groupedSeries = Object.entries(groups).map(([name, eps]) => {
+        eps.sort((a, b) => Number(a.episode_number || 999999) - Number(b.episode_number || 999999));
+        const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
+        const totalViews = eps.reduce((s, e) => s + Number(e.views || 0), 0);
+        const latest = Math.max(...eps.map(e => new Date(e.created_at || 0).getTime()));
+        return {
+            name,
+            episodes: eps,
+            ep1,
+            totalViews,
+            latest,
+            ep1IsGif: ep1 ? isGifUrl(ep1.thumbnail) : false,
+            thumbnail: eps.find(e => e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail || ep1?.thumbnail || ""
+        };
+    });
+}
+
+/* ---------- Dashboard Render (Photo Layout) ---------- */
+function renderDashboard() {
+    const seriesList = state.groupedSeries;
+    const totalSeries = seriesList.length;
+    const totalEpisodes = state.videos.length;
+    const totalViews = state.videos.reduce((s, v) => s + Number(v.views || 0), 0);
+    const gifCount = seriesList.filter(s => s.ep1IsGif).length;
+
+    $("statSeries").textContent = formatNumber(totalSeries);
+    $("statEpisodes").textContent = formatNumber(totalEpisodes);
+    $("statViews").textContent = formatCompact(totalViews);
+    $("statGifSeries").textContent = `GIF Hero Active: ${gifCount} series`;
+
+    // Top Series List
+    const top = [...seriesList].sort((a, b) => b.totalViews - a.totalViews).slice(0, 5);
+    $("topSeriesList").innerHTML = top.length
+        ? top.map((s, i) => `
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 last:border-0 last:pb-0">
+                <div class="min-w-0">
+                    <div class="text-[12px] font-bold text-slate-700 truncate">${i + 1}. ${escapeHTML(s.name)}</div>
+                    <div class="text-[10.5px] text-slate-400">${s.episodes.length} eps • ${s.ep1IsGif ? "🎞️ GIF" : "Static"}</div>
+                </div>
+                <div class="text-[11px] font-extrabold text-[#557199] tabular-nums shrink-0">${formatCompact(s.totalViews)}</div>
+            </div>
+        `).join("")
+        : `<p class="text-xs text-slate-400 text-center py-6">No series yet</p>`;
+
+    // Wave Chart SVG
+    renderWaveChart(top);
+
+    // Progress Bars: Category Breakdown
+    const allText = seriesList.map(s => s.name.toLowerCase()).join(" ");
+    const engCount = /eng(lish)?\s*dub/.test(allText) ? 1 : 0;
+    const hindiCount = /hindi\s*dub/.test(allText) ? 1 : 0;
+    const dramaCount = /drama/.test(allText) ? 1 : 0;
+
+    const bars = [
+        { label: "GIF Hero Series", val: gifCount, max: totalSeries, color: "#557199" },
+        { label: "Static Only Series", val: totalSeries - gifCount, max: totalSeries, color: "#6ee0cd" },
+        { label: "Video Format Episodes", val: state.videos.filter(v => v.type !== "iframe").length, max: Math.max(1, totalEpisodes), color: "#a35bd6" }
+    ];
+    $("dubBars").innerHTML = bars.map(b => {
+        const pct = b.max ? Math.round((b.val / b.max) * 100) : 0;
+        return `
+            <div>
+                <div class="flex justify-between text-[10.5px] font-semibold text-slate-600 mb-1">
+                    <span>${b.label}</span>
+                    <span>${b.val} (${pct}%)</span>
+                </div>
+                <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full transition-all" style="width:${pct}%;background:${b.color}"></div>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    // Progress Bars: Episode Format
+    const videoEp = state.videos.filter(v => (v.type || "video") !== "iframe").length;
+    const iframeEp = totalEpisodes - videoEp;
+    const formatBars = [
+        { label: "Direct Video (MP4/Dropbox)", val: videoEp, max: Math.max(1, totalEpisodes), color: "#f97316" },
+        { label: "Iframe / TeraBox", val: iframeEp, max: Math.max(1, totalEpisodes), color: "#7d94d4" }
+    ];
+    $("formatBars").innerHTML = formatBars.map(b => {
+        const pct = Math.round((b.val / b.max) * 100);
+        return `
+            <div>
+                <div class="flex justify-between text-[10.5px] font-semibold text-slate-600 mb-1">
+                    <span>${b.label}</span>
+                    <span>${b.val} (${pct}%)</span>
+                </div>
+                <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full rounded-full" style="width:${pct}%;background:${b.color}"></div>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    // Donut Chart
+    const gifPct = totalSeries ? Math.round((gifCount / totalSeries) * 100) : 0;
+    $("gifDonutPct").textContent = `${gifPct}%`;
+    const circumference = 2 * Math.PI * 46;
+    $("gifDonutRing").setAttribute("stroke-dasharray", circumference.toFixed(1));
+    $("gifDonutRing").setAttribute("stroke-dashoffset", (circumference * (1 - gifPct / 100)).toFixed(1));
+}
+
+function renderWaveChart(topSeries) {
+    const g = $("wavePaths");
+    if (!g) return;
+
+    // Build 3 wave paths from series view values (fallback nice peaks)
+    const vals = topSeries.length
+        ? topSeries.map(s => Math.max(10, s.totalViews))
+        : [120, 80, 180, 90, 150, 200, 110, 170, 130, 190];
+
+    const w = 600, h = 220, padX = 15, baseY = 205;
+
+    function makeWave(data, color, gradId, yScale) {
+        const max = Math.max(...data, 1);
+        const pts = data.map((v, i) => {
+            const x = padX + (i / Math.max(1, data.length - 1)) * (w - padX * 2);
+            const y = baseY - (v / max) * (yScale || 130) - 15;
+            return [x, y];
+        });
+
+        if (pts.length === 1) pts.push([w - padX, pts[0][1]]);
+
+        let d = `M ${pts[0][0]} ${pts[0][1]}`;
+        for (let i = 1; i < pts.length; i++) {
+            const prev = pts[i - 1];
+            const curr = pts[i];
+            const cx = (prev[0] + curr[0]) / 2;
+            d += ` Q ${cx} ${prev[1]}, ${curr[0]} ${curr[1]}`;
+        }
+        const areaD = `${d} L ${pts[pts.length - 1][0]} ${baseY} L ${pts[0][0]} ${baseY} Z`;
+        return `
+            <path d="${areaD}" fill="url(#${gradId})" opacity="0.9"/>
+            <path d="${d}" fill="none" stroke="${color}" stroke-width="3" class="wave-line"/>
+        `;
+    }
+
+    const wave1 = makeWave(vals, "#f97316", "gradOrange", 130);
+    const wave2 = makeWave(vals.map(v => v * 0.65).reverse(), "#fbbf24", "gradYellow", 110);
+    const wave3 = makeWave(vals.map(v => v * 0.85).slice(1), "#e879f9", "gradPink", 90);
+
+    g.innerHTML = wave1 + wave2 + wave3;
+}
+
+/* ---------- Library Rendering ---------- */
+function renderLibrary() {
+    const list = $("list");
+    const query = ($("filterInput").value || "").trim().toLowerCase();
+    const sortBy = $("sortSelect")?.value || "recent";
+
+    let entries = [...state.groupedSeries];
 
     if (query) {
         entries = entries.filter(e =>
@@ -605,34 +910,33 @@ function renderLibrary() {
     if (!entries.length) {
         list.innerHTML = `
             <div class="text-center py-12">
-                <div class="text-4xl mb-3 opacity-60">📭</div>
-                <p class="text-slate-400 text-[13px]">
-                    ${query ? "No matching series found." : "No series uploaded yet."}
-                </p>
+                <div class="text-4xl mb-2 opacity-50">📭</div>
+                <p class="text-slate-400 text-[13px]">${query ? "No matching series found." : "No series uploaded yet."}</p>
             </div>`;
         return;
     }
 
     list.innerHTML = entries.map((entry, idx) => {
-        const { name, episodes, totalViews, thumbnail } = entry;
+        const { name, episodes, totalViews, thumbnail, ep1IsGif } = entry;
 
         const epRows = episodes.map(ep => `
-            <div class="flex justify-between items-center gap-3 px-3.5 py-2.5 bg-panel2 border border-white/10 rounded-xl mt-2 text-xs">
-                <div class="min-w-0 flex-1">
-                    <strong class="text-white block truncate">${escapeHTML(ep.title)}</strong>
-                    <div class="text-[11px] text-slate-400 mt-0.5">
-                        ${formatNumber(ep.views)} views • ${escapeHTML(ep.type || "video")}
+            <div class="flex justify-between items-center gap-3 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl mt-2 text-xs">
+                <div class="min-w-0 flex-1 flex items-center gap-2.5">
+                    <img src="${escapeHTML(ep.thumbnail || FALLBACK_THUMB)}" onerror="this.src='${FALLBACK_THUMB}'" class="w-10 h-10 rounded-lg object-cover bg-black border border-slate-200 shrink-0" alt="">
+                    <div class="min-w-0">
+                        <strong class="text-slate-800 block truncate">${escapeHTML(ep.title)} ${isGifUrl(ep.thumbnail) ? '<span class="text-[9.5px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">GIF</span>' : ''}</strong>
+                        <div class="text-[10.5px] text-slate-500">
+                            ${formatNumber(ep.views)} views • ${escapeHTML(ep.type || "video")}
+                        </div>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <button type="button"
-                            data-action="copy-link"
-                            data-link="${escapeHTML(ep.video_link || "")}"
+                    <button type="button" data-action="copy-link" data-link="${escapeHTML(ep.video_link || "")}"
                             title="Copy episode link"
-                            class="border border-white/10 bg-panel hover:bg-[#1d2538] text-slate-300 px-2 py-1 rounded-lg text-[11px] cursor-pointer transition">
+                            class="border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 px-2 py-1 rounded-lg text-[11px] cursor-pointer">
                         🔗
                     </button>
-                    <span class="bg-gold/15 border border-gold/25 text-gold px-2.5 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap">
+                    <span class="bg-[#557199]/10 border border-[#557199]/20 text-[#557199] px-2.5 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap">
                         EP ${ep.episode_number ?? "-"}
                     </span>
                 </div>
@@ -640,46 +944,55 @@ function renderLibrary() {
         `).join("");
 
         return `
-            <div class="bg-[#121723]/95 hover:bg-[#151b29] border border-white/10 hover:border-primary/30 rounded-2xl overflow-hidden transition-all duration-200 shadow-[0_12px_30px_rgba(0,0,0,0.4)]">
-                <div class="p-4 flex items-center gap-4">
-                    <div class="flex-1 min-w-0">
-                        <div class="relative inline-block">
-                            <img src="${escapeHTML(thumbnail || "https://placehold.co/112x76/161c2b/94a3b8?text=No+Img")}"
-                                 onerror="this.src='https://placehold.co/112x76/161c2b/94a3b8?text=No+Img'"
-                                 alt="Cover"
-                                 class="w-28 h-20 object-cover rounded-xl bg-black border border-white/15 shadow-md block">
-                        </div>
-                        <div class="mt-2.5 text-left">
-                            <h3 class="m-0 font-bold text-[13.5px] sm:text-[14px] text-white leading-snug break-words">
-                                ${escapeHTML(name)}
-                            </h3>
-                            <p class="m-0 mt-1 text-[11.5px] text-slate-400 font-medium tracking-tight">
-                                ${episodes.length} Episodes • ${formatNumber(totalViews)} Total Views
+            <div class="bg-white border border-slate-200 hover:border-[#557199]/40 rounded-2xl overflow-hidden transition shadow-sm">
+                <div class="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div class="flex items-center gap-3.5 flex-1 min-w-0">
+                        <img src="${escapeHTML(thumbnail || FALLBACK_THUMB)}"
+                             onerror="this.src='${FALLBACK_THUMB}'"
+                             class="w-24 h-20 object-cover rounded-xl bg-black border border-slate-200 shadow shrink-0" alt="Cover">
+                        <div class="min-w-0">
+                            <h3 class="font-bold text-[13.5px] text-slate-800 leading-snug break-words">${escapeHTML(name)}</h3>
+                            <p class="mt-1 text-[11.5px] text-slate-500">
+                                ${episodes.length} Episodes • ${formatNumber(totalViews)} Views
                             </p>
+                            <div class="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                                ${ep1IsGif
+                                    ? `<span class="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full">🎞️ EP 1 GIF Active</span>`
+                                    : `<span class="text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full">Static EP 1</span>`
+                                }
+                            </div>
                         </div>
                     </div>
 
-                    <div class="flex flex-col justify-center gap-2 shrink-0 w-[124px] sm:w-[134px]">
+                    <div class="flex flex-wrap sm:flex-col gap-2 shrink-0 sm:w-[150px]">
                         <button type="button" data-action="toggle" data-idx="${idx}"
-                                class="w-full border border-white/10 bg-panel hover:bg-[#1d2538] text-slate-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center shadow-sm">
-                            Episodes
+                                class="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center">
+                            Episodes (${episodes.length})
                         </button>
                         <button type="button" data-action="quick-add" data-series="${escapeHTML(name)}"
-                                class="w-full border border-primary/50 bg-primary/20 hover:bg-primary/35 text-indigo-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center shadow-[0_4px_14px_rgba(99,91,255,0.2)]">
+                                class="border border-[#557199]/40 bg-[#557199]/10 hover:bg-[#557199]/20 text-[#40587c] px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center">
                             + Add Episodes
                         </button>
                         <button type="button" data-action="update-img" data-series="${escapeHTML(name)}"
-                                class="w-full border border-white/10 bg-panel hover:bg-[#1d2538] text-slate-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center shadow-sm">
-                            Update IMG
+                                class="border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center">
+                            Update Static IMG
+                        </button>
+                        <button type="button" data-action="add-gif" data-series="${escapeHTML(name)}"
+                                class="border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 px-3 py-1.5 rounded-xl text-[11.5px] font-bold cursor-pointer transition text-center">
+                            🎞️ Add GIF (EP 1)
+                        </button>
+                        <button type="button" data-action="delete-gif" data-series="${escapeHTML(name)}"
+                                class="border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold cursor-pointer transition text-center">
+                            🗑 Delete GIF
                         </button>
                         <a href="delete.html?series=${encodeURIComponent(name)}"
-                           class="w-full no-underline border border-white/10 bg-panel hover:bg-red-500/15 hover:border-red-500/35 text-slate-200 hover:text-red-200 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition text-center shadow-sm">
+                           class="no-underline border border-slate-200 bg-slate-50 hover:bg-red-50 hover:border-red-200 hover:text-red-700 text-slate-600 px-3 py-1.5 rounded-xl text-[11.5px] font-semibold transition text-center">
                             Manage / Delete
                         </a>
                     </div>
                 </div>
 
-                <div id="ep-box-${idx}" class="hidden px-4 pb-4 pt-2 border-t border-white/10 bg-bg/55">
+                <div id="ep-box-${idx}" class="hidden px-4 pb-4 pt-2 border-t border-slate-200 bg-slate-50/60">
                     ${episodes.length ? epRows : '<p class="text-center text-slate-400 py-4 text-xs">No episodes yet.</p>'}
                 </div>
             </div>
@@ -687,11 +1000,9 @@ function renderLibrary() {
     }).join("");
 }
 
-/* ---------- Library event delegation ---------- */
 $("list").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
-
     const action = btn.dataset.action;
 
     if (action === "toggle") {
@@ -702,6 +1013,10 @@ $("list").addEventListener("click", (e) => {
     } else if (action === "update-img") {
         state.pendingThumbSeries = btn.dataset.series;
         quickThumbInput.click();
+    } else if (action === "add-gif") {
+        openGifModal(btn.dataset.series);
+    } else if (action === "delete-gif") {
+        handleDeleteGif(btn.dataset.series);
     } else if (action === "copy-link") {
         const link = btn.dataset.link;
         if (!link) return showToast("No link available", "error");
@@ -712,9 +1027,9 @@ $("list").addEventListener("click", (e) => {
 });
 
 function quickSelectSeries(seriesName) {
+    switchTab("upload");
     setMode("existing");
     const select = $("existingSeriesSelect");
-
     const exists = Array.from(select.options).some(o => o.value === seriesName);
     if (!exists && seriesName) {
         const opt = document.createElement("option");
@@ -722,27 +1037,120 @@ function quickSelectSeries(seriesName) {
         opt.textContent = seriesName;
         select.appendChild(opt);
     }
-
     select.value = seriesName;
     updateSeriesPreview();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    setTimeout(() => $("videos").focus(), 350);
+    setTimeout(() => $("videos").focus(), 250);
+}
+
+/* ---------- GIF Manager View ---------- */
+function renderGifManager() {
+    const wrap = $("gifManagerList");
+    const list = [...state.groupedSeries];
+
+    if (!list.length) {
+        wrap.innerHTML = `<p class="text-center text-slate-400 py-8 text-[13px] col-span-2">No series available.</p>`;
+        return;
+    }
+
+    wrap.innerHTML = list.map(s => `
+        <div class="border border-slate-200 rounded-2xl p-3.5 bg-slate-50 flex items-center gap-3.5">
+            <img src="${escapeHTML(s.ep1?.thumbnail || FALLBACK_THUMB)}"
+                 onerror="this.src='${FALLBACK_THUMB}'"
+                 class="w-20 h-24 object-cover rounded-xl bg-black border border-slate-200 shrink-0" alt="">
+            <div class="min-w-0 flex-1">
+                <div class="text-[13px] font-bold text-slate-800 truncate">${escapeHTML(s.name)}</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${s.episodes.length} eps • ${formatCompact(s.totalViews)} views</div>
+                <div class="mt-1.5">
+                    ${s.ep1IsGif
+                        ? `<span class="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full">🎞️ Episode 1 GIF Active</span>`
+                        : `<span class="text-[10px] font-bold bg-white text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full">Episode 1 Static</span>`
+                    }
+                </div>
+                <div class="flex gap-2 mt-2.5 flex-wrap">
+                    <button type="button" data-gif-action="add" data-series="${escapeHTML(s.name)}"
+                            class="border border-amber-300 bg-amber-100 hover:bg-amber-200 text-amber-900 px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition">
+                        ${s.ep1IsGif ? "🔄 Change GIF" : "➕ Add GIF"}
+                    </button>
+                    <button type="button" data-gif-action="delete" data-series="${escapeHTML(s.name)}"
+                            ${!s.ep1IsGif ? "disabled" : ""}
+                            class="border border-red-200 bg-red-50 hover:bg-red-100 disabled:opacity-40 text-red-700 px-3 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition">
+                        🗑 Delete GIF
+                    </button>
+                </div>
+            </div>
+        </div>
+    `).join("");
+}
+
+$("gifManagerList").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-gif-action]");
+    if (!btn) return;
+    const { gifAction, series } = btn.dataset;
+    if (gifAction === "add") openGifModal(series);
+    if (gifAction === "delete") handleDeleteGif(series);
+});
+
+/* ---------- Quick Delete View ---------- */
+function renderQuickDelete() {
+    const wrap = $("quickDeleteList");
+    const list = [...state.groupedSeries].sort((a, b) => b.latest - a.latest);
+
+    if (!list.length) {
+        wrap.innerHTML = `<p class="text-center text-slate-400 py-8 text-[13px]">No series found.</p>`;
+        return;
+    }
+
+    wrap.innerHTML = list.map(s => `
+        <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50">
+            <div class="flex items-center gap-3 min-w-0">
+                <img src="${escapeHTML(s.thumbnail || FALLBACK_THUMB)}" onerror="this.src='${FALLBACK_THUMB}'" class="w-14 h-11 object-cover rounded-lg bg-black border border-slate-200 shrink-0" alt="">
+                <div class="min-w-0">
+                    <div class="text-[12.5px] font-bold text-slate-800 truncate">${escapeHTML(s.name)}</div>
+                    <div class="text-[10.5px] text-slate-500">${s.episodes.length} eps • ${formatNumber(s.totalViews)} views</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <a href="delete.html?series=${encodeURIComponent(s.name)}"
+                   class="no-underline px-3 py-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white text-[11px] font-bold transition">
+                    Delete / Manage
+                </a>
+            </div>
+        </div>
+    `).join("");
 }
 
 /* ---------- Search / Sort ---------- */
-const debouncedRender = debounce(renderLibrary, 200);
-$("filterInput").addEventListener("input", debouncedRender);
+$("filterInput").addEventListener("input", debounce(renderLibrary, 180));
 $("sortSelect").addEventListener("change", renderLibrary);
 
-/* ---------- Keyboard shortcut ---------- */
+$("globalSearch").addEventListener("input", () => {
+    const val = $("globalSearch").value.trim();
+    $("filterInput").value = val;
+    switchTab("library");
+    renderLibrary();
+});
+
+/* ---------- Refresh All ---------- */
+async function refreshAll() {
+    await Promise.all([loadLibrary(), loadSeriesDropdown()]);
+}
+
+$("refreshDashBtn").addEventListener("click", async () => {
+    showToast("Refreshing data…", "info");
+    await refreshAll();
+    showToast("✔ Data refreshed");
+});
+
+/* ---------- Keyboard Shortcut ---------- */
 document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-        e.preventDefault();
-        $("upload").click();
+        if (!$("view-upload").classList.contains("hidden")) {
+            e.preventDefault();
+            $("upload").click();
+        }
     }
 });
 
-/* ---------- Initial load ---------- */
+/* ---------- Boot ---------- */
 setMode("new");
-loadLibrary();
-loadSeriesDropdown();
+refreshAll();
