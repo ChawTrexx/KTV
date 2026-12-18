@@ -5,7 +5,7 @@
 
 const SUPABASE_URL = "https://lwrijyzrkrplpnyjoljh.supabase.co";
 const API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3cmlqeXpya3JwbHBueWpvbGpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4OTk0NTcsImV4cCI6MjExMjQ3NTQ1N30.NQWq1QrPaE99snPB-miIDw3yAnti6XR_NKEzN-jdLdI";
-const IMGBB_KEY = "51003ac5ab998ab8cca3e10be95e90eb";
+const IMGBB_KEY = "4cc827bf15ffd716d74d7bcd9bfddc4d";
 const FALLBACK_THUMB = "https://placehold.co/600x400/141923/f4b41a?text=Anime+Hub";
 
 const headers = {
