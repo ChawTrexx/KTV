@@ -3,24 +3,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Studio — Series &amp; Episode Upload</title>
+    <title>StreamHub Studio — Admin Panel</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <!-- PWA Meta Tags -->
-    <meta name="application-name" content="Admin">
-    <meta name="apple-mobile-web-app-title" content="Admin">
+    <!-- PWA Meta -->
+    <meta name="application-name" content="StreamHub Admin">
+    <meta name="apple-mobile-web-app-title" content="StreamHub Admin">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
-    <meta name="theme-color" content="#1e90ff">
-    <meta name="description" content="Series & Episode Upload Manager">
+    <meta name="theme-color" content="#635bff">
+    <meta name="description" content="StreamHub Studio — Series & Episode Management">
 
-    <!-- PWA Manifest -->
     <link rel="manifest" href="manifest.json">
-
-    <!-- App Icons -->
     <link rel="icon" type="image/png" sizes="192x192" href="protection.png">
     <link rel="icon" type="image/png" sizes="512x512" href="Protection.png">
     <link rel="apple-touch-icon" href="protection.png">
@@ -52,40 +49,39 @@
 <body class="min-h-screen bg-[radial-gradient(ellipse_at_top,#171e36_0%,#080a0f_60%)] text-gray-100 font-sans px-3.5 py-6 pb-16 antialiased selection:bg-primary/30 selection:text-white">
 
     <!-- HEADER -->
-    <header class="max-w-[760px] mx-auto mb-6 bg-panel/85 backdrop-blur-xl border border-white/10 rounded-2xl px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
-        <div class="flex items-center justify-between gap-3.5 w-full">
-            <div class="flex items-center gap-3.5 min-w-0">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-indigo-500 to-purple-600 flex items-center justify-center font-extrabold text-[17px] text-white shadow-[0_0_20px_rgba(99,91,255,0.4)] shrink-0">
-                    As
-                </div>
-                <div class="min-w-0">
-                    <h1 class="m-0 text-[18px] font-bold tracking-tight text-white truncate">Admin Studio</h1>
-                    <small class="block text-slate-400 text-xs font-medium truncate">Series &amp; Episode Upload Manager</small>
-                </div>
+    <header class="max-w-[860px] mx-auto mb-5 bg-panel/85 backdrop-blur-xl border border-white/10 rounded-2xl px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+        <div class="flex items-center gap-3.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary via-indigo-500 to-purple-600 flex items-center justify-center font-extrabold text-[15px] text-white shadow-[0_0_20px_rgba(99,91,255,0.4)] shrink-0">
+                SH
             </div>
-
-            <a href="delete.html" class="no-underline bg-panel2 hover:bg-red-500/15 border border-red-500/30 hover:border-red-500/50 text-red-300 px-3.5 py-2 rounded-xl text-[13px] font-semibold transition flex items-center gap-1.5 shrink-0">
-                <span>🗑</span>
-                <span>Delete Manager</span>
-            </a>
+            <div class="min-w-0">
+                <h1 class="m-0 text-[17px] font-bold tracking-tight text-white truncate">StreamHub Studio</h1>
+                <p class="m-0 text-slate-400 text-[11.5px] font-medium truncate">Admin Panel — Series &amp; Episode Manager</p>
+            </div>
         </div>
+
+        <a href="delete.html" class="no-underline bg-panel2 hover:bg-red-500/15 border border-red-500/30 hover:border-red-500/50 text-red-300 px-3.5 py-2 rounded-xl text-[13px] font-semibold transition flex items-center gap-1.5 shrink-0">
+            <span>🗑</span>
+            <span class="hidden sm:inline">Delete Manager</span>
+        </a>
     </header>
 
-    <main class="max-w-[760px] mx-auto space-y-6">
+    <main class="max-w-[860px] mx-auto space-y-5">
+
         <!-- UPLOAD PANEL -->
         <section class="bg-panel/95 backdrop-blur-md border border-white/10 rounded-[20px] p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
 
-            <!-- MODE SWITCHER TABS -->
+            <!-- MODE SWITCHER -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-bg/90 p-1.5 rounded-xl border border-white/10 mb-5">
-                <button type="button" id="modeNewBtn" data-mode="new" class="border-0 bg-primary text-white shadow-[0_4px_16px_rgba(99,91,255,0.4)] py-2.5 px-3.5 rounded-[10px] text-[13px] font-bold cursor-pointer transition-all duration-200">
+                <button type="button" id="modeNewBtn" class="border-0 bg-primary text-white shadow-[0_4px_16px_rgba(99,91,255,0.4)] py-2.5 px-3.5 rounded-[10px] text-[13px] font-bold cursor-pointer transition-all duration-200">
                     ➕ Create / Direct Series Upload
                 </button>
-                <button type="button" id="modeExistingBtn" data-mode="existing" class="border-0 bg-transparent text-slate-400 hover:text-white py-2.5 px-3.5 rounded-[10px] text-[13px] font-bold cursor-pointer transition-all duration-200">
+                <button type="button" id="modeExistingBtn" class="border-0 bg-transparent text-slate-400 hover:text-white py-2.5 px-3.5 rounded-[10px] text-[13px] font-bold cursor-pointer transition-all duration-200">
                     📂 Select Series &amp; Add Episodes
                 </button>
             </div>
 
-            <!-- NEW / DIRECT SERIES FIELDS -->
+            <!-- NEW SERIES FIELDS -->
             <div id="newSeriesFields" class="mb-4">
                 <label for="series" class="flex justify-between items-center text-[13px] font-semibold text-slate-200 mb-2">
                     <span>Series Name</span>
@@ -104,7 +100,7 @@
                     <option value="">Loading existing series...</option>
                 </select>
 
-                <!-- SELECTED SERIES PREVIEW CARD -->
+                <!-- SELECTED SERIES PREVIEW -->
                 <div id="seriesPreviewPill" class="hidden items-center gap-3.5 bg-bg/80 border border-primary/30 rounded-xl p-3 mt-3 shadow-inner">
                     <img id="previewSeriesImg" src="" alt="Thumbnail" class="w-16 h-12 object-cover rounded-lg bg-black border border-white/10 shrink-0">
                     <div class="text-xs text-slate-400 leading-relaxed min-w-0">
@@ -114,7 +110,7 @@
                 </div>
             </div>
 
-            <!-- THUMBNAIL SECTION (AUTO-HIDDEN IN EXISTING SERIES MODE) -->
+            <!-- THUMBNAIL SECTION -->
             <div id="thumbnailSection" class="space-y-4 mb-4">
                 <div>
                     <label for="imageUpload" class="flex justify-between items-center text-[13px] font-semibold text-slate-200 mb-2">
@@ -134,30 +130,67 @@
                 </div>
             </div>
 
-            <!-- VIDEO LINKS INPUT -->
+            <!-- VIDEO LINKS -->
             <div class="mb-5">
                 <label for="videos" class="flex justify-between items-center text-[13px] font-semibold text-slate-200 mb-2">
                     <span>Video Links</span>
-                    <span class="text-[11px] font-normal text-slate-400">MP4, Dropbox, TeraBox, iFrame</span>
+                    <span class="text-[11px] font-normal text-slate-400">MP4 · Dropbox · TeraBox · iFrame</span>
                 </label>
-                <textarea id="videos" placeholder="Paste video links here, one link per line..." class="w-full min-h-[70px] px-3.5 py-3 rounded-xl border border-white/10 bg-panel2 text-white text-sm placeholder:text-slate-500 leading-relaxed resize-y outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 transition"></textarea>
+                <textarea id="videos" placeholder="Paste video links here, one link per line..." class="w-full min-h-[86px] px-3.5 py-3 rounded-xl border border-white/10 bg-panel2 text-white text-sm placeholder:text-slate-500 leading-relaxed resize-y outline-none focus:border-primary focus:ring-4 focus:ring-primary/20 transition"></textarea>
+                <div id="videoPreview" class="mt-1.5 text-[11.5px] font-medium"></div>
             </div>
 
-            <!-- SUBMIT BUTTON -->
-            <button type="button" id="upload" class="w-full py-3.5 px-5 border-0 rounded-xl bg-gradient-to-r from-primary via-indigo-500 to-purple-600 text-white text-sm font-bold tracking-wide cursor-pointer shadow-[0_8px_25px_rgba(99,91,255,0.35)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-55 disabled:cursor-not-allowed transition-all duration-200">
+            <!-- SUBMIT -->
+            <button type="button" id="upload" title="Ctrl + Enter to upload" class="w-full py-3.5 px-5 border-0 rounded-xl bg-gradient-to-r from-primary via-indigo-500 to-purple-600 text-white text-sm font-bold tracking-wide cursor-pointer shadow-[0_8px_25px_rgba(99,91,255,0.35)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-55 disabled:cursor-not-allowed transition-all duration-200">
                 UPLOAD ALL EPISODES
             </button>
+
+            <!-- PROGRESS BAR -->
+            <div id="uploadProgressWrapper" class="hidden mt-3 h-1.5 bg-panel2 rounded-full overflow-hidden">
+                <div id="uploadProgress" class="h-full bg-gradient-to-r from-primary to-purple-500 transition-all duration-300 rounded-full" style="width:0%"></div>
+            </div>
+
             <div id="status" class="mt-3 text-center text-[13px] font-medium text-slate-400 min-h-[20px]"></div>
+            <p class="mt-1 text-center text-[11px] text-slate-500">
+                Tip: press
+                <kbd class="px-1.5 py-0.5 rounded bg-panel2 border border-white/10 text-slate-300 font-mono text-[10px]">Ctrl</kbd> +
+                <kbd class="px-1.5 py-0.5 rounded bg-panel2 border border-white/10 text-slate-300 font-mono text-[10px]">Enter</kbd>
+                to upload
+            </p>
         </section>
 
-        <!-- SERIES LIBRARY SECTION -->
+        <!-- STATS BAR -->
+        <section class="grid grid-cols-3 gap-2.5 sm:gap-3.5">
+            <div class="bg-panel/90 border border-white/10 rounded-2xl px-3.5 py-3">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Series</div>
+                <div id="statSeries" class="text-lg sm:text-xl font-extrabold text-white mt-0.5 tabular-nums">0</div>
+            </div>
+            <div class="bg-panel/90 border border-white/10 rounded-2xl px-3.5 py-3">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Episodes</div>
+                <div id="statEpisodes" class="text-lg sm:text-xl font-extrabold text-white mt-0.5 tabular-nums">0</div>
+            </div>
+            <div class="bg-panel/90 border border-white/10 rounded-2xl px-3.5 py-3">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-slate-400">Total Views</div>
+                <div id="statViews" class="text-lg sm:text-xl font-extrabold text-gold mt-0.5 tabular-nums">0</div>
+            </div>
+        </section>
+
+        <!-- LIBRARY -->
         <section class="bg-panel/95 backdrop-blur-md border border-white/10 rounded-[20px] p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
             <div class="flex items-center justify-between gap-3 flex-wrap mb-4">
                 <h2 class="m-0 text-[18px] font-bold text-white flex items-center gap-2">
                     <span>📚</span>
                     <span>Series Library</span>
                 </h2>
-                <input type="text" id="filterInput" placeholder="Search series..." class="w-full sm:max-w-[260px] px-3.5 py-2.5 rounded-xl border border-white/10 bg-panel2 text-white text-[13px] placeholder:text-slate-500 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition">
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <input type="text" id="filterInput" placeholder="Search series or episode…" class="flex-1 sm:w-[240px] px-3.5 py-2.5 rounded-xl border border-white/10 bg-panel2 text-white text-[13px] placeholder:text-slate-500 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition">
+                    <select id="sortSelect" class="px-3 py-2.5 rounded-xl border border-white/10 bg-panel2 text-white text-[12.5px] font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 cursor-pointer transition">
+                        <option value="recent">Recently Added</option>
+                        <option value="name">Name A–Z</option>
+                        <option value="episodes">Most Episodes</option>
+                        <option value="views">Most Views</option>
+                    </select>
+                </div>
             </div>
             <div id="list" class="space-y-3">
                 <p class="text-center text-slate-400 py-8 text-[13px]">Loading series...</p>
@@ -165,7 +198,10 @@
         </section>
     </main>
 
-    <!-- EXTERNAL JAVASCRIPT -->
+    <!-- TOAST -->
+    <div id="toast" role="status" aria-live="polite"
+         class="fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-4 opacity-0 pointer-events-none z-[60] px-4 py-3 rounded-xl text-[13px] font-semibold bg-panel2 border shadow-[0_12px_30px_rgba(0,0,0,0.5)] max-w-[92vw] text-center transition-all duration-200"></div>
+
     <script src="admin.js"></script>
 </body>
 </html>
