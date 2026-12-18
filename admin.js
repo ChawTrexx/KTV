@@ -1,12 +1,12 @@
 /* ============================================================
    StreamHub Studio — Admin Dashboard (No GIF)
-   ImgBB Thumbnail Upload System
+   Upload System: Supabase Storage + Catbox Fallback
    ============================================================ */
 
 const SUPABASE_URL = "https://lwrijyzrkrplpnyjoljh.supabase.co";
 const API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3cmlqeXpya3JwbHBueWpvbGpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4OTk0NTcsImV4cCI6MjExMjQ3NTQ1N30.NQWq1QrPaE99snPB-miIDw3yAnti6XR_NKEzN-jdLdI";
-const IMGBB_KEY = "51003ac5ab998ab8cca3e10be95e90eb";
 const FALLBACK_THUMB = "https://placehold.co/600x400/141923/f4b41a?text=Anime+Hub";
+const STORAGE_BUCKET = "thumbs";
 
 const headers = {
     "apikey": API_KEY,
@@ -94,19 +94,81 @@ quickThumbInput.accept = "image/*";
 quickThumbInput.className = "hidden";
 document.body.appendChild(quickThumbInput);
 
-/* ---------- ImgBB upload (same as admin (2).js) ---------- */
-async function uploadFileToImgBB(file) {
+/* ============================================================
+   IMAGE UPLOAD — Supabase Storage + Catbox Fallback
+   (ImgBB hata diya gaya hai kyunki links block ho rahe the)
+   ============================================================ */
+async function uploadToSupabaseStorage(file) {
+    const ext = file.name && file.name.includes(".")
+        ? file.name.split(".").pop().toLowerCase()
+        : (file.type === "image/png" ? "png" : "jpg");
+
+    const safeExt = ["jpg", "jpeg", "png", "webp", "gif"].includes(ext) ? ext : "jpg";
+    const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${fileName}`, {
+        method: "POST",
+        headers: {
+            "apikey": API_KEY,
+            "Authorization": `Bearer ${API_KEY}`,
+            "Content-Type": file.type || "image/jpeg",
+            "x-upsert": "true",
+            "cache-control": "3600"
+        },
+        body: file
+    });
+
+    if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error("Supabase Storage failed: " + (errText || res.status));
+    }
+
+    return `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${fileName}`;
+}
+
+async function uploadToCatbox(file) {
     const form = new FormData();
-    form.append("image", file);
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, {
+    form.append("reqtype", "fileupload");
+    form.append("fileToUpload", file);
+
+    const res = await fetch("https://catbox.moe/user/api.php", {
         method: "POST",
         body: form
     });
-    const data = await res.json();
-    if (!res.ok || !data.success || !data.data?.url) {
-        throw new Error(data?.error?.message || "ImgBB upload failed");
+
+    const text = (await res.text()).trim();
+    if (!res.ok || !text.startsWith("http")) {
+        throw new Error("Catbox upload failed: " + text);
     }
-    return data.data.url;
+    return text;
+}
+
+async function uploadFileToImgBB(file) {
+    if (!file) throw new Error("No file selected");
+
+    if (file.size > 20 * 1024 * 1024) {
+        throw new Error("File bahut badi hai (max 20MB)");
+    }
+
+    let lastErr = null;
+
+    // 1) Try Supabase Storage first (best & reliable)
+    try {
+        return await uploadToSupabaseStorage(file);
+    } catch (err) {
+        lastErr = err;
+        console.warn("Supabase Storage upload failed, trying Catbox...", err);
+    }
+
+    // 2) Fallback: Catbox (no key needed)
+    try {
+        return await uploadToCatbox(file);
+    } catch (err) {
+        lastErr = err;
+        console.warn("Catbox upload failed:", err);
+    }
+
+    throw new Error(lastErr?.message || "Upload failed");
 }
 
 /* ---------- Mode Switch ---------- */
@@ -156,7 +218,7 @@ $("imageUpload").addEventListener("change", async () => {
         result.textContent = "✔ Static thumbnail uploaded";
     } catch (err) {
         result.className = "text-[11px] mt-1.5 min-h-[16px] text-red-600 font-medium";
-        result.textContent = "❌ Upload failed";
+        result.textContent = "❌ " + (err.message || "Upload failed");
         console.error(err);
     }
 });
@@ -620,7 +682,7 @@ function renderWaveChart(topSeries) {
         ? topSeries.map(s => Math.max(10, s.totalViews))
         : [120, 80, 180, 90, 150, 200, 110, 170, 130, 190];
 
-    const w = 600, h = 220, padX = 15, baseY = 205;
+    const w = 600, padX = 15, baseY = 205;
 
     function makeWave(data, color, gradId, yScale) {
         const max = Math.max(...data, 1);
