@@ -1,11 +1,12 @@
 /* ============================================================
    StreamHub Studio — Admin Dashboard + GIF Manager Logic
    (Fixed: EP1 GIF safe, EP2+ static, no GIF spread)
+   (Updated: ImgBB → Dropbox upload server)
    ============================================================ */
 
 const SUPABASE_URL = "https://lwrijyzrkrplpnyjoljh.supabase.co";
 const API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx3cmlqeXpya3JwbHBueWpvbGpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4OTk0NTcsImV4cCI6MjExMjQ3NTQ1N30.NQWq1QrPaE99snPB-miIDw3yAnti6XR_NKEzN-jdLdI";
-const IMGBB_KEY = "4cc827bf15ffd716d74d7bcd9bfddc4d";
+const DROPBOX_TOKEN = "sl.u.AG9ial_QWnR55GN9-q5XGOvdkdTfqjao7KASiOuJpPyC5PZ64qqy4UnBxgB0PbXGnH9NOG2LMdFstLiqrMofBG0iyOhhZWjiY7HQIp-AosXVojeFsYgMtucmOrmVWJpZ5c5m6oSLpLxOBEyrljOeZfTtRH_T4eVM6RDLy_llYMgABhUcFG1xBRYGJ7fG5piQftfz87hT5mbuFZVABKhViUtefueFUH6z4RWZU_jmg_-MoyEciyA4Ie73KOiUoShNjUJhRFbjCbGzJZyd05wLOikj_iIvmoaRZMc8LbxvrAL5pFjD7DuBkv4yBAIAd-DOiV2txU6eatR87gZeUL3L8r_v4Gh74mYoYAD3FEl-fE3l1aQgFV6AYV6ecn4ovtYCMDVLTVtV1Jhqpr2j6x_wuESnlDqsSzqf8OATwTmDAFnHz3FJIeqtcKbtSr3tGMhbMqGlsWphET23U2DlZaws2HhR8lwpHQJbi4_ffzNAtHNtF570Dk-qeQ_pBMYMNXbv-VT6pRLfuOB6ejMt1qftsa769B5ohMKIm6rlcR1GSbHzHYEVYGzdUCzqUjWtJhgWz9d_J4LjC48G3vB3MVEnj8QdhHRMi4C__cnUYtIwIMGO8JiyqMWIG_Z3558hCELwNiYPZuRnjuDxPdTP64663eLOGFcFyrz28iH7OVJYNkN3l-VRbriTMHsFB3cVzNVHrZV1wT_8IgaD1NRedwP_whaQGbDUjpYhqb3r6U5ONQtAUU8ptga3n2ej3McF5c9B9YrVItEK3TGm2R4ODpeSIKHUaIXv5Zgmed1y1QwgncyUkK2QPdRqhCKq8YvKVEBzrRs1SBjR9dG9jvAHm4LwRJyupu5UG1mso-Xeuyzn5AAgN3eUyqUivqPKcL72TaY3YwZdgAWXOQlwYV9GR1YHE2zzAmK_o6ysvZVynGXl5jyX06AyTDm0Rbix_ZAyDTPmZ1rRHJzL4u8fHx-61K5OXFINeo8Vymlk39YIro10dnXP2mpnta9jllplucOqYZh-DVnorwXeHMp1Sf_E0PEbyM0h0EyE9RJ-f6t7nal_aCT07s1W4lC_YYcQeBGil2lTvJtfD_8EcxF35JF6InnBRwLS7QYWhLeZ5M_9C8pGO_DlloiyyYmjCl8SSEIWK4PMY0GauxU870y_tYz3CafxFeYE8AFkSeKyFXDXfG5t_HwN5jslsVpFBETYj-9ZYZt0gc1_-yAVYZYn-AS8NcRFOAdP4epMWTwGPlfKPBAHIv2wPxQBaLZUkrGp_R1xDmN5fg6_0IIL1oG-fU3-InuXFX4iGbUNchcNNEjZyML7OBU2onyeMaGo9xF2Aq6RjY-O_eJakPHwomUK14fIzxr-hMcD8AsL0bqDazuf1h8j4DtDdwY0oZu9hQjQseI2Fb-4JfytSSRCURw4_dEivth_O8y_5a2QslZxLP9dyXJ15_ZollyQhK3jsxwyIgAtsq2N5bNPn1tYTl2VyO65Uk3CeLqR";
 const FALLBACK_THUMB = "https://placehold.co/600x400/141923/f4b41a?text=Anime+Hub";
 
 const headers = {
@@ -131,20 +132,98 @@ quickThumbInput.accept = "image/*";
 quickThumbInput.className = "hidden";
 document.body.appendChild(quickThumbInput);
 
-/* ---------- ImgBB upload ---------- */
-async function uploadFileToImgBB(file) {
-    const form = new FormData();
-    form.append("image", file);
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, {
-        method: "POST",
-        body: form
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success || !data.data?.url) {
-        throw new Error("ImgBB upload failed");
+/* ============================================================
+   DROPBOX UPLOAD (replaces ImgBB)
+   ============================================================ */
+async function uploadFileToDropbox(file) {
+    // 1) Build unique path
+    const extMap = { "image/gif": ".gif", "image/png": ".png", "image/webp": ".webp", "image/jpeg": ".jpg" };
+    let ext = extMap[file.type] || "";
+    if (!ext && file.name && file.name.includes(".")) {
+        ext = "." + file.name.split(".").pop().toLowerCase();
     }
-    return data.data.url;
+    if (!ext) ext = ".jpg";
+
+    const isGif = file.type === "image/gif" || /\.gif$/i.test(file.name || "");
+    const folder = isGif ? "/StreamHub/GIFs" : "/StreamHub/Thumbs";
+    const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}${ext}`;
+    const path = `${folder}/${fileName}`;
+
+    // 2) Upload binary content
+    const uploadRes = await fetch("https://content.dropboxapi.com/2/files/upload", {
+        method: "POST",
+        headers: {
+            "Authorization": `Bearer ${DROPBOX_TOKEN}`,
+            "Dropbox-API-Arg": JSON.stringify({
+                path,
+                mode: "add",
+                autorename: true,
+                mute: false
+            }),
+            "Content-Type": "application/octet-stream"
+        },
+        body: file
+    });
+
+    if (!uploadRes.ok) {
+        throw new Error("Dropbox upload failed: " + await uploadRes.text());
+    }
+    const uploaded = await uploadRes.json();
+
+    // 3) Create public shared link
+    let shareUrl = null;
+    const linkRes = await fetch("https://api.dropboxapi.com/2/sharing/create_shared_link_with_settings", {
+        method: "POST",
+        headers: {
+            "Authorization": `Bearer ${DROPBOX_TOKEN}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            path: uploaded.path_display,
+            settings: { requested_visibility: "public" }
+        })
+    });
+
+    if (linkRes.ok) {
+        const data = await linkRes.json();
+        shareUrl = data.url;
+    } else {
+        const errText = await linkRes.text();
+        if (errText.includes("shared_link_already_exists")) {
+            const listRes = await fetch("https://api.dropboxapi.com/2/sharing/list_shared_links", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${DROPBOX_TOKEN}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ path: uploaded.path_display, direct_only: true })
+            });
+            if (listRes.ok) {
+                const listData = await listRes.json();
+                shareUrl = listData.links?.[0]?.url;
+            }
+        }
+        if (!shareUrl) throw new Error("Share link failed: " + errText);
+    }
+
+    // 4) Convert to direct-render URL (works in <img>, CSS bg, etc.)
+    try {
+        const u = new URL(shareUrl);
+        if (u.hostname === "www.dropbox.com" || u.hostname === "dropbox.com") {
+            u.hostname = "dl.dropboxusercontent.com";
+        }
+        u.searchParams.delete("dl");
+        u.searchParams.set("raw", "1");
+        return u.toString();
+    } catch {
+        return shareUrl
+            .replace(/www\.dropbox\.com/i, "dl.dropboxusercontent.com")
+            .replace(/([?&])dl=0(&|$)/, "$1raw=1$2");
+    }
 }
+
+/* Backwards-compatible alias — sab existing call sites isi naam ko call karte hain */
+const uploadFileToImgBB = uploadFileToDropbox;
 
 /* ---------- Mode Switch ---------- */
 function setMode(mode) {
@@ -186,9 +265,9 @@ $("imageUpload").addEventListener("change", async () => {
     if (!file) return;
     const result = $("result");
     result.className = "text-[11px] mt-1.5 min-h-[16px] text-emerald-600 font-medium";
-    result.textContent = "Uploading thumbnail...";
+    result.textContent = "Uploading thumbnail to Dropbox...";
     try {
-        const url = await uploadFileToImgBB(file);
+        const url = await uploadFileToDropbox(file);
         $("thumb").value = url;
         result.textContent = "✔ Static thumbnail uploaded";
     } catch (err) {
@@ -204,9 +283,9 @@ $("gifUpload").addEventListener("change", async () => {
     const file = $("gifUpload").files[0];
     const result = $("gifUploadResult");
     if (!file) return;
-    result.textContent = "Uploading GIF...";
+    result.textContent = "Uploading GIF to Dropbox...";
     try {
-        const url = await uploadFileToImgBB(file);
+        const url = await uploadFileToDropbox(file);
         uploadedGifUrlInForm = url;
         $("gifUrlInput").value = url;
         result.textContent = "✔ GIF uploaded (Ep 1 only)";
@@ -285,7 +364,7 @@ async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
         return;
     }
 
-    // Static image: EP1 ko छोड़ो अगर wo GIF hai; baaki sabko update karo
+    // Static image: EP1 ko chhodo agar wo GIF hai; baaki sabko update karo
     const otherEps = eps.filter(ep => ep.id !== ep1.id);
     if (otherEps.length) {
         for (const ep of otherEps) {
@@ -311,7 +390,7 @@ quickThumbInput.addEventListener("change", async () => {
 
     try {
         showToast(`Uploading new static thumbnail for "${seriesName}"…`, "info");
-        const url = await uploadFileToImgBB(file);
+        const url = await uploadFileToDropbox(file);
         await updateSeriesStaticThumbnailInDB(seriesName, url);
         showToast(`✔ Static thumbnail updated for "${seriesName}"`);
         await refreshAll();
@@ -425,8 +504,8 @@ $("gifModalConfirm").onclick = async () => {
 
     try {
         if (file) {
-            $("gifModalStatus").textContent = "Uploading GIF...";
-            gifUrl = await uploadFileToImgBB(file);
+            $("gifModalStatus").textContent = "Uploading GIF to Dropbox...";
+            gifUrl = await uploadFileToDropbox(file);
         }
 
         await updateEpisode1Thumbnail(seriesName, gifUrl);
@@ -685,8 +764,8 @@ async function uploadSeriesOrEpisodes() {
             let gifUrl = (validated.gifUrl || "").trim();
             const gifFile = $("gifUpload").files[0];
             if (!gifUrl && gifFile) {
-                status.textContent = "Uploading Episode 1 GIF…";
-                gifUrl = await uploadFileToImgBB(gifFile);
+                status.textContent = "Uploading Episode 1 GIF to Dropbox…";
+                gifUrl = await uploadFileToDropbox(gifFile);
             }
 
             if (gifUrl && !isGifUrl(validated.thumb)) {
