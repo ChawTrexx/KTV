@@ -1,7 +1,7 @@
 /* ============================================================
    StreamHub Studio — Admin Dashboard + GIF Manager Logic
    (Fixed: EP1 GIF safe, EP2+ static, no GIF spread)
-   (Updated: ImgBB → Dropbox upload server)
+   (Updated: ImgBB → Dropbox upload server, CORS-safe)
    ============================================================ */
 
 const SUPABASE_URL = "https://lwrijyzrkrplpnyjoljh.supabase.co";
@@ -133,7 +133,8 @@ quickThumbInput.className = "hidden";
 document.body.appendChild(quickThumbInput);
 
 /* ============================================================
-   DROPBOX UPLOAD (replaces ImgBB)
+   DROPBOX UPLOAD (CORS-safe — replaces ImgBB)
+   Uses URL params + dropbox-cors-hack header to avoid preflight
    ============================================================ */
 async function uploadFileToDropbox(file) {
     // 1) Build unique path
@@ -149,24 +150,32 @@ async function uploadFileToDropbox(file) {
     const fileName = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}${ext}`;
     const path = `${folder}/${fileName}`;
 
-    // 2) Upload binary content
-    const uploadRes = await fetch("https://content.dropboxapi.com/2/files/upload", {
-        method: "POST",
-        headers: {
-            "Authorization": `Bearer ${DROPBOX_TOKEN}`,
-            "Dropbox-API-Arg": JSON.stringify({
-                path,
-                mode: "add",
-                autorename: true,
-                mute: false
-            }),
-            "Content-Type": "application/octet-stream"
-        },
-        body: file
-    });
+    // 2) Upload binary — CORS-safe: token+arg in URL, special content-type
+    const apiArg = encodeURIComponent(JSON.stringify({
+        path,
+        mode: "add",
+        autorename: true,
+        mute: false
+    }));
+
+    const uploadRes = await fetch(
+        `https://content.dropboxapi.com/2/files/upload?arg=${apiArg}&authorization=Bearer%20${encodeURIComponent(DROPBOX_TOKEN)}`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/octet-stream; charset=dropbox-cors-hack"
+            },
+            body: file
+        }
+    );
 
     if (!uploadRes.ok) {
-        throw new Error("Dropbox upload failed: " + await uploadRes.text());
+        const errText = await uploadRes.text();
+        // Friendly error for 401
+        if (uploadRes.status === 401) {
+            throw new Error("Dropbox token expired or invalid. Generate a new access token in Dropbox App Console.");
+        }
+        throw new Error(`Dropbox upload failed (${uploadRes.status}): ${errText}`);
     }
     const uploaded = await uploadRes.json();
 
@@ -189,6 +198,8 @@ async function uploadFileToDropbox(file) {
         shareUrl = data.url;
     } else {
         const errText = await linkRes.text();
+
+        // Link already exists → fetch it
         if (errText.includes("shared_link_already_exists")) {
             const listRes = await fetch("https://api.dropboxapi.com/2/sharing/list_shared_links", {
                 method: "POST",
@@ -203,10 +214,12 @@ async function uploadFileToDropbox(file) {
                 shareUrl = listData.links?.[0]?.url;
             }
         }
-        if (!shareUrl) throw new Error("Share link failed: " + errText);
+        if (!shareUrl) {
+            throw new Error(`Share link failed (${linkRes.status}): ${errText}`);
+        }
     }
 
-    // 4) Convert to direct-render URL (works in <img>, CSS bg, etc.)
+    // 4) Convert to direct-render URL
     try {
         const u = new URL(shareUrl);
         if (u.hostname === "www.dropbox.com" || u.hostname === "dropbox.com") {
@@ -272,7 +285,7 @@ $("imageUpload").addEventListener("change", async () => {
         result.textContent = "✔ Static thumbnail uploaded";
     } catch (err) {
         result.className = "text-[11px] mt-1.5 min-h-[16px] text-red-600 font-medium";
-        result.textContent = "❌ Upload failed";
+        result.textContent = "❌ " + err.message;
         console.error(err);
     }
 });
@@ -290,7 +303,7 @@ $("gifUpload").addEventListener("change", async () => {
         $("gifUrlInput").value = url;
         result.textContent = "✔ GIF uploaded (Ep 1 only)";
     } catch (err) {
-        result.textContent = "❌ GIF upload failed";
+        result.textContent = "❌ " + err.message;
         console.error(err);
     }
 });
@@ -354,7 +367,6 @@ async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
     const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
     const ep1IsGif = isSeriesEp1Gif(seriesName, ep1);
 
-    // Agar user ne GIF upload kiya "Update Static IMG" me, to sirf EP1 ko GIF banao
     if (isGifUrl(newThumbUrl)) {
         if (ep1.thumbnail && !isGifUrl(ep1.thumbnail)) {
             try { localStorage.setItem(`animehub_prev_static_${seriesName}`, ep1.thumbnail); } catch {}
@@ -364,7 +376,6 @@ async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
         return;
     }
 
-    // Static image: EP1 ko chhodo agar wo GIF hai; baaki sabko update karo
     const otherEps = eps.filter(ep => ep.id !== ep1.id);
     if (otherEps.length) {
         for (const ep of otherEps) {
@@ -372,7 +383,6 @@ async function updateSeriesStaticThumbnailInDB(seriesName, newThumbUrl) {
         }
     }
 
-    // Agar EP1 static tha (ya koi GIF nahi), to EP1 bhi update karo
     if (!ep1IsGif) {
         await patchEpisodeThumbnail(ep1.id, newThumbUrl);
     }
@@ -410,7 +420,6 @@ async function updateEpisode1Thumbnail(seriesName, newThumbUrl) {
     const ep1 = eps.find(e => Number(e.episode_number) === 1) || eps[0];
     const prevKey = `animehub_prev_static_${seriesName}`;
 
-    // Save previous static thumbnail before replacing with GIF
     if (newThumbUrl && ep1.thumbnail && !isGifUrl(ep1.thumbnail) && !isSeriesEp1Gif(seriesName, ep1)) {
         try { localStorage.setItem(prevKey, ep1.thumbnail); } catch {}
     }
@@ -430,12 +439,10 @@ async function restoreEpisode1StaticThumbnail(seriesName) {
 
     try { staticUrl = localStorage.getItem(prevKey) || ""; } catch {}
 
-    // Fallback 1: Episode 2 / next episode static thumbnail
     if (!staticUrl) {
         const other = eps.find(e => e.id !== ep1.id && e.thumbnail && !isGifUrl(e.thumbnail));
         if (other) staticUrl = other.thumbnail;
     }
-    // Fallback 2: placeholder
     if (!staticUrl) staticUrl = FALLBACK_THUMB;
 
     await patchEpisodeThumbnail(ep1.id, staticUrl);
@@ -444,7 +451,7 @@ async function restoreEpisode1StaticThumbnail(seriesName) {
 }
 
 /* ---------- GIF Modal ---------- */
-let gifModalMode = "add"; // "add" | "delete"
+let gifModalMode = "add";
 
 function openGifModal(seriesName) {
     state.pendingGifSeries = seriesName;
@@ -780,7 +787,6 @@ async function uploadSeriesOrEpisodes() {
                     title: `${seriesName} EP ${ep}`,
                     series_title: seriesName,
                     episode_number: ep,
-                    // Only Episode 1 gets GIF if provided; others get static thumb
                     thumbnail: (isEpisodeOne && gifUrl) ? gifUrl : validated.thumb,
                     video_link: detected.url,
                     type: detected.type,
@@ -818,7 +824,6 @@ async function uploadSeriesOrEpisodes() {
             $("gifUploadResult").textContent = "";
             uploadedGifUrlInForm = "";
         } else {
-            // Existing series: har naye episode ko STATIC thumbnail do (Ep 1 GIF copy na ho)
             const staticThumb = await getSeriesStaticThumbnail(seriesName);
             let added = 0;
 
@@ -834,7 +839,7 @@ async function uploadSeriesOrEpisodes() {
                         p_video_link: detected.url,
                         p_title: null,
                         p_episode_number: null,
-                        p_thumbnail: staticThumb,  // <-- IMPORTANT: static thumb, not null
+                        p_thumbnail: staticThumb,
                         p_type: detected.type
                     })
                 });
@@ -899,7 +904,6 @@ function buildGroupedSeries() {
 
         const ep1IsGif = isSeriesEp1Gif(name, ep1);
 
-        // Series cover ke liye static thumbnail: Ep 2 pehle, phir koi non-GIF, phir prev static
         let staticThumb =
             eps.find(e => Number(e.episode_number) === 2 && e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail ||
             eps.find(e => e.thumbnail && !isGifUrl(e.thumbnail))?.thumbnail ||
@@ -922,7 +926,7 @@ function buildGroupedSeries() {
     });
 }
 
-/* ---------- Dashboard Render (Photo Layout) ---------- */
+/* ---------- Dashboard Render ---------- */
 function renderDashboard() {
     const seriesList = state.groupedSeries;
     const totalSeries = seriesList.length;
